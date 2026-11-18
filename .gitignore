@@ -1,0 +1,22 @@
+node_modules
+
+# Environment files hold live credentials (Mongo URI, JWT secret, Cloudinary
+# secret, HuggingFace token). They must never be committed.
+.env
+.env.*
+
+# Old Git history backup
+.git_backup/
+
+# Logs and process files
+*.log
+*.err.log
+*.pid
+
+# Build outputs
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db
