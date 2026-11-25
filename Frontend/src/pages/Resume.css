@@ -1,0 +1,56 @@
+.resume-document {
+  min-width: 0;
+  color: #1f2937;
+  overflow-wrap: anywhere;
+}
+
+.resume-document-content > * + * { margin-top: 1.5rem; }
+.resume-document h1 { font-size: clamp(1.75rem, 5vw, 3rem); }
+.resume-document p { white-space: pre-wrap; }
+.resume-document[data-template="creative"] .resume-document-header { text-align: left; border-left: .35rem solid; padding-left: 1rem; }
+.resume-document[data-template="creative"] .resume-document-header > div { justify-content: flex-start; }
+.resume-document[data-template="executive"] h2 { font-size: 1.75rem; }
+.resume-document[data-template="entry-level"] .resume-document-content > * + * { margin-top: .75rem; }
+.resume-document[data-template="entry-level"] h2 { font-size: 1.1rem; }
+.resume-page { overflow-wrap: anywhere; }
+.resume-page :is(button, input, textarea, select) { min-width: 0; max-width: 100%; }
+
+@media (min-width: 768px), print {
+  .resume-document[data-template="modern"] .resume-document-content {
+    columns: 2;
+    column-gap: 1.5rem;
+  }
+  .resume-document[data-template="modern"] .resume-document-header { column-span: all; }
+}
+
+@media print {
+  @page { margin: 14mm; size: A4; }
+
+  body:has(.resume-print-active) *:not(.resume-print-active, .resume-print-active *):not(:has(.resume-print-active)) {
+    display: none !important;
+  }
+
+  body:has(.resume-print-active) *:has(.resume-print-active) {
+    display: block !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  .resume-print-active {
+    width: 100%;
+    margin: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+    print-color-adjust: exact;
+  }
+
+  .resume-print-active h1,
+  .resume-print-active h2,
+  .resume-print-active h3 { break-after: avoid; }
+}

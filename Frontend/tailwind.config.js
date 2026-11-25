@@ -1,3 +1,6 @@
+import daisyui from "daisyui";
+import animate from "tailwindcss-animate";
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -37,8 +40,8 @@ export default {
     },
   },
   plugins: [
-    require("daisyui"),
-    require("tailwindcss-animate")
+    daisyui,
+    animate
   ],
   daisyui: {
     themes: [

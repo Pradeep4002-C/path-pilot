@@ -1,78 +1,89 @@
-import React, { useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
+import Navbar from "./Components/Navbar.jsx";
+import { useAuthStore } from "./store/useAuthStore.js";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
+import PlacementsPage from "./pages/PlacementsPage";
+import InterviewsPage from "./pages/InterviewsPage";
+import GoalsDemo from "./pages/GoalsDemo";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
-import { Toaster } from "react-hot-toast";
-import UserPage from "./pages/UserPage.jsx";
-import  {useAuthStore}  from "./store/useAuthStore.js";
-import { Loader } from "lucide-react";
-import Navbar from "./Components/Navbar.jsx";
-import Goals from "./pages/Goals.jsx";
-import PlacementsPage from "./pages/PlacementsPage.jsx";
-import InterviewsPage from "./pages/InterviewsPage.jsx";
-import GoalsDemo from "./pages/GoalsDemo.jsx";
-import VideoCall from "./pages/VideoCall.jsx";
-import ResumeDemo from './pages/ResumeDemo';
-import CommunityPage from "./pages/CommunityPage.jsx";
-import Resume from "./pages/Resume.jsx";
+import UserPage from "./pages/UserPage";
 
-const App = () => {
-  const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
-  const navigate = useNavigate();
+const ResumeDemo = lazy(() => import("./pages/ResumeDemo.jsx"));
+const Goals = lazy(() => import("./pages/Goals.jsx"));
+const CommunityPage = lazy(() => import("./pages/CommunityPage.jsx"));
+const Resume = lazy(() => import("./pages/Resume.jsx"));
+const VideoCall = lazy(() => import("./pages/VideoCall.jsx"));
 
-  useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+function Loading() {
+  return <p role="status" className="p-8 text-center">Loading…</p>;
+}
 
-  useEffect(() => {
-    if (authUser) {
-      navigate("/user");
-    }
-  }, [authUser]);
+function RequireSession() {
+  const { authUser, isCheckingAuth, sessionError, checkAuth } = useAuthStore();
+  const location = useLocation();
+  if (isCheckingAuth) return <Loading />;
+  if (sessionError) return (
+    <section className="p-8 text-center">
+      <h1 className="mb-3 text-2xl font-semibold">Account service unavailable</h1>
+      <p role="alert">{sessionError}</p>
+      <button type="button" className="btn mt-4" onClick={checkAuth}>Retry</button>
+    </section>
+  );
+  const from = location.pathname + location.search + location.hash;
+  return authUser ? <Outlet /> : <Navigate to="/login" replace state={{ from }} />;
+}
 
-  if (isCheckingAuth && !authUser) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader className="size-10 animate-spin" />
-      </div>
-    );
-  }
+function GuestOnly() {
+  const { authUser, isCheckingAuth } = useAuthStore();
+  const { state } = useLocation();
+  if (isCheckingAuth) return <Loading />;
+  const from = typeof state?.from === "string" && /^\/(?![\\/])/.test(state.from) ? state.from : "/user";
+  return authUser ? <Navigate to={from} replace /> : <Outlet />;
+}
+
+export default function App() {
+  const checkAuth = useAuthStore((state) => state.checkAuth);
+  const userId = useAuthStore((state) => state.authUser?._id);
+  useEffect(() => { checkAuth(); }, [checkAuth]);
 
   return (
-    <div>
+    <>
       <Navbar />
       <Toaster position="top-center" />
-      <div className="min-h-screen">{/* Ensures theme is applied to full page */}
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/placements" element={<PlacementsPage />} />
-          <Route path="/interviews" element={<InterviewsPage />} />
-          <Route path="/goalsdemo" element={<GoalsDemo />} />
-          <Route path="/resume-demo" element={<ResumeDemo />} />
-          {/* Protected Routes for Clients */}
-          {authUser && (
-            <>
+      <main className="min-h-screen" id="main-content">
+        <Suspense fallback={<Loading />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route element={<GuestOnly />}>
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/login" element={<LoginPage />} />
+            </Route>
+            <Route path="/placements" element={<PlacementsPage />} />
+            <Route path="/interviews" element={<InterviewsPage />} />
+            <Route path="/goalsdemo" element={<GoalsDemo />} />
+            <Route path="/resume-demo" element={<ResumeDemo />} />
+            <Route element={<RequireSession />}>
               <Route path="/user" element={<UserPage />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/videocall" element={<VideoCall />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/community" element={<CommunityPage />} />
-              <Route path="/resume" element={<Resume />} />
-            </>
-          )}
-          {/* Default Route */}
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </div>
-    </div>
+              <Route path="/resume" element={<Resume key={userId} />} />
+            </Route>
+            <Route path="*" element={<section className="p-8 text-center">
+              <h1 className="text-3xl font-semibold">Page not found</h1>
+              <p className="my-3">The address may have changed.</p>
+              <Link className="link" to="/">Return to PathPilot</Link>
+            </section>} />
+          </Routes>
+        </Suspense>
+      </main>
+    </>
   );
-};
-
-export default App;
+}

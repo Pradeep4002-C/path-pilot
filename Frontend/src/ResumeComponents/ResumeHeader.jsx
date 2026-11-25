@@ -1,3 +1,4 @@
+import PropTypes from "prop-types";
 import { Mail, Phone, MapPin } from 'lucide-react';
 
 const ResumeHeader = ({ personalInfo }) => (
@@ -16,5 +17,7 @@ const ResumeHeader = ({ personalInfo }) => (
     )}
   </div>
 );
+
+ResumeHeader.propTypes = { personalInfo: PropTypes.shape({ name: PropTypes.string, email: PropTypes.string, phone: PropTypes.string, location: PropTypes.string, linkedin: PropTypes.string, portfolio: PropTypes.string }).isRequired };
 
 export default ResumeHeader;

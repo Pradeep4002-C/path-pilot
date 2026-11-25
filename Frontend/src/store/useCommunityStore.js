@@ -1,143 +1,53 @@
-  import { create } from 'zustand';
-  import { axiosInstance } from "../lib/axios.js";
+import { create } from "zustand";
+import { axiosInstance, requestError } from "../lib/axios.js";
 
-  const useCommunityStore = create((set, get) => ({
-    posts: [],
-    loading: false,
-    error: null,
+const initial = { posts: [], loading: false, saving: false, error: null };
+let revision = 0;
 
-    // Fetch all posts
+const useCommunityStore = create((set, get) => {
+  async function mutate(request, apply, fallback) {
+    if (get().saving || get().loading) return false;
+    const current = revision;
+    set({ saving: true, error: null });
+    try {
+      const { data } = await request();
+      if (current !== revision) return false;
+      set(({ posts }) => ({ posts: apply(posts, data) }));
+      return true;
+    } catch (error) {
+      if (current === revision) set({ error: requestError(error, fallback) });
+      return false;
+    } finally {
+      if (current === revision) set({ saving: false });
+    }
+  }
+
+  const replace = (posts, data) => posts.map((post) => post._id === data._id ? data : post);
+
+  return {
+    ...initial,
+    reset: () => { revision++; set(initial); },
     fetchPosts: async () => {
+      if (get().loading || get().saving) return;
+      const current = revision;
+      set({ loading: true, error: null });
       try {
-        set({ loading: true, error: null });
-        const response = await axiosInstance.get("/community/fetch");
-        set({ posts: response.data, loading: false });
+        const { data } = await axiosInstance.get("/community/fetch");
+        if (current === revision) set({ posts: data });
       } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to fetch posts',
-          loading: false 
-        });
+        if (current === revision) set({ error: requestError(error, "Could not load discussions") });
+      } finally {
+        if (current === revision) set({ loading: false });
       }
     },
+    createPost: (data) => mutate(() => axiosInstance.post("/community/create", data),
+      (posts, post) => [post, ...posts], "Could not create the discussion"),
+    updatePost: (id, data) => mutate(() => axiosInstance.put(`/community/update/${id}`, data), replace, "Could not edit the discussion"),
+    deletePost: (id) => mutate(() => axiosInstance.delete(`/community/delete/${id}`),
+      (posts) => posts.filter((post) => post._id !== id), "Could not delete the discussion"),
+    toggleLike: (id) => mutate(() => axiosInstance.post(`/community/posts/${id}/like`), replace, "Could not update the like"),
+    addComment: (id, content) => mutate(() => axiosInstance.post(`/community/add/${id}/comments`, { content }), replace, "Could not add the comment"),
+  };
+});
 
-    // Create a new post
-    createPost: async (postData) => {
-      try {
-        set({ loading: true, error: null });
-        const token = localStorage.getItem('token');
-        const response = await axiosInstance.post("/community/create", postData, {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        set(state => ({
-          posts: [response.data, ...state.posts],
-          loading: false
-        }));
-      } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to create post',
-          loading: false 
-        });
-      }
-    },
-
-    // Update a post
-    updatePost: async (id, postData) => {
-      try {
-        set({ loading: true, error: null });
-        const token = localStorage.getItem('token');
-        const response = await axiosInstance.put(`/community/update/${id}`, postData, {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        set(state => ({
-          posts: state.posts.map(post => 
-            post._id === id ? response.data : post
-          ),
-          loading: false
-        }));
-      } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to update post',
-          loading: false 
-        });
-      }
-    },
-
-    // Delete a post
-    deletePost: async (id) => {
-      try {
-        set({ loading: true, error: null });
-        const token = localStorage.getItem('token');
-        await axiosInstance.delete(`/community/delete/${id}`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        set(state => ({
-          posts: state.posts.filter(post => post._id !== id),
-          loading: false
-        }));
-      } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to delete post',
-          loading: false 
-        });
-      }
-    },
-
-    // Toggle like on a post
-    toggleLike: async (postId) => {
-      try {
-        set({ loading: true, error: null });
-        const token = localStorage.getItem('token');
-        const response = await axiosInstance.post(`/community/posts/${postId}/like`, {}, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        set(state => ({
-          posts: state.posts.map(post => 
-            post._id === postId ? response.data : post
-          ),
-          loading: false
-        }));
-      } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to toggle like',
-          loading: false 
-        });
-      }
-    },
-
-    // Add a comment to a post
-    addComment: async (postId, content) => {
-      try {
-        set({ loading: true, error: null });
-        const token = localStorage.getItem('token');
-        const response = await axiosInstance.post(`/community/add/${postId}/comments`, { content }, {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        set(state => ({
-          posts: state.posts.map(post => 
-            post._id === postId ? response.data : post
-          ),
-          loading: false
-        }));
-      } catch (error) {
-        set({ 
-          error: error.response?.data?.message || 'Failed to add comment',
-          loading: false 
-        });
-      }
-    },
-  }));
-
-  export default useCommunityStore; 
+export default useCommunityStore;

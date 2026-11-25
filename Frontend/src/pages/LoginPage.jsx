@@ -1,18 +1,19 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore.js";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 const LoginPage = () => {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
   });
-  const { login, isLoggingIn } = useAuthStore();
+  const { login, isLoggingIn, sessionExpired } = useAuthStore();
+  const { state } = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    login(formData);
+    if (!isLoggingIn) await login({ ...formData, email: formData.email.trim() });
   };
 
   return (
@@ -23,16 +24,19 @@ const LoginPage = () => {
           <p className="text-base-content/70">Continue your placement journey</p>
         </div>
 
+        {sessionExpired && <p role="alert">Your session expired. Sign in again to continue.</p>}
         <form onSubmit={handleSubmit} className="mt-8 space-y-6">
           <div className="space-y-4">
             <div className="relative">
-              <label className="text-base-content text-sm font-medium mb-1 block">
+              <label htmlFor="login-email" className="text-base-content text-sm font-medium mb-1 block">
                 Email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="email"
+                  id="login-email"
+                  autoComplete="username"
                   name="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -44,13 +48,15 @@ const LoginPage = () => {
             </div>
 
             <div className="relative">
-              <label className="text-base-content text-sm font-medium mb-1 block">
+              <label htmlFor="login-password" className="text-base-content text-sm font-medium mb-1 block">
                 Password
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="password"
+                  id="login-password"
+                  autoComplete="current-password"
                   name="password"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
@@ -60,15 +66,6 @@ const LoginPage = () => {
                 />
               </div>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              className="text-indigo-600 text-sm hover:text-indigo-700 transition-colors"
-            >
-              Forgot password?
-            </button>
           </div>
 
           <button
@@ -96,9 +93,9 @@ const LoginPage = () => {
           </button>
 
           <p className="text-center text-base-content/70 text-sm">
-            Don't have an account?{" "}
+            Don&apos;t have an account?{" "}
             <Link
-              to="/signup"
+              to="/signup" state={state}
               className="text-indigo-600 hover:text-indigo-700 transition-colors"
             >
               Sign up

@@ -1,3 +1,4 @@
+import PropTypes from "prop-types";
 const EducationItem = ({ edu, accent }) => (
   <div className="mb-3">
     <div className="flex justify-between items-start">
@@ -12,5 +13,7 @@ const EducationItem = ({ edu, accent }) => (
     </div>
   </div>
 );
+
+EducationItem.propTypes = { edu: PropTypes.shape({ degree: PropTypes.string, institution: PropTypes.string, year: PropTypes.string, gpa: PropTypes.string }).isRequired, accent: PropTypes.string.isRequired };
 
 export default EducationItem;

@@ -1,209 +1,85 @@
 import CommunityPost from "../models/community.model.js";
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { ApiError } from "../utils/ApiError.js";
 
-// Get all community posts
-export const getPosts = async (req, res) => {
-    try {
-        const posts = await CommunityPost.find()
-            .populate('userId', 'fullName')
-            .populate('comments.userId', 'fullName')
-            .populate('likes', 'fullName')
-            .sort({ createdAt: -1 });
-        
-        res.status(200).json(posts);
-    } catch (error) {
-        console.error("Error fetching posts:", error);
-        res.status(500).json({ 
-            message: "Error fetching posts", 
-            error: error.message 
-        });
-    }
-};
+function postId(req) {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new ApiError(400, "Invalid post ID");
+  return req.params.id;
+}
 
-// Create a new community post
-export const createPost = async (req, res) => {
-    try {
-        const newPost = new CommunityPost({
-            ...req.body,
-            userId: req.user._id
-        });
+function editableFields(body) {
+  const { title, content, category } = body ?? {};
+  const fields = {};
+  for (const [key, value] of Object.entries({ title, content, category })) {
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !value.trim()) throw new ApiError(400, "Enter a title, content and category");
+    fields[key] = value.trim();
+  }
+  return fields;
+}
 
-        await newPost.validate();
-        await newPost.save();
+const populated = (query) => query.populate([
+  { path: "userId", select: "fullName" },
+  { path: "likes", select: "fullName" },
+  { path: "comments.userId", select: "fullName" },
+]);
 
-        const populatedPost = await CommunityPost.findById(newPost._id)
-            .populate('userId', 'fullName')
-            .populate('likes', 'fullName');
+export const getPosts = asyncHandler(async (req, res) => {
+  res.json(await populated(CommunityPost.find().sort({ createdAt: -1 })));
+});
 
-        res.status(201).json(populatedPost);
-    } catch (error) {
-        console.error("Error creating post:", error);
-        
-        if (error.name === 'ValidationError') {
-            return res.status(400).json({ 
-                message: "Invalid post data", 
-                errors: Object.values(error.errors).map(err => err.message)
-            });
-        }
+export const createPost = asyncHandler(async (req, res) => {
+  const post = await CommunityPost.create({ ...editableFields(req.body), userId: req.user._id });
+  res.status(201).json(await populated(CommunityPost.findById(post._id)));
+});
 
-        res.status(500).json({ 
-            message: "Error creating post", 
-            error: error.message 
-        });
-    }
-};
+export const updatePost = asyncHandler(async (req, res) => {
+  const fields = editableFields(req.body);
+  if (!Object.keys(fields).length) throw new ApiError(400, "No editable fields were supplied");
+  const post = await populated(CommunityPost.findOneAndUpdate(
+    { _id: postId(req), userId: req.user._id },
+    { $set: fields },
+    { new: true, runValidators: true }
+  ));
+  if (!post) throw new ApiError(404, "Post not found");
+  res.json(post);
+});
 
-// Update a community post
-export const updatePost = async (req, res) => {
-    try {
-        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(400).json({ message: "Invalid post ID" });
-        }
+export const deletePost = asyncHandler(async (req, res) => {
+  const post = await CommunityPost.findOneAndDelete({ _id: postId(req), userId: req.user._id });
+  if (!post) throw new ApiError(404, "Post not found");
+  res.json({ message: "Post deleted successfully" });
+});
 
-        const post = await CommunityPost.findOne({ 
-            _id: req.params.id, 
-            userId: req.user._id 
-        });
+export const toggleLike = asyncHandler(async (req, res) => {
+  const userId = req.user._id;
+  const likes = { $ifNull: ["$likes", []] };
+  const post = await populated(CommunityPost.findByIdAndUpdate(postId(req), [{
+    $set: {
+      likes: {
+        $cond: [
+          { $in: [userId, likes] },
+          { $setDifference: [likes, [userId]] },
+          { $setUnion: [likes, [userId]] },
+        ],
+      },
+    },
+  }], { new: true }));
+  if (!post) throw new ApiError(404, "Post not found");
+  res.json(post);
+});
 
-        if (!post) {
-            return res.status(404).json({ message: "Post not found or unauthorized" });
-        }
-
-        // Never let a request body reassign ownership of the post
-        const { userId, ...updates } = req.body;
-
-        const updatedPost = await CommunityPost.findByIdAndUpdate(
-            req.params.id,
-            updates,
-            { 
-                new: true,
-                runValidators: true
-            }
-        )
-        .populate('userId', 'fullName')
-        .populate('likes', 'fullName')
-        .populate('comments.userId', 'fullName');
-
-        res.status(200).json(updatedPost);
-    } catch (error) {
-        console.error("Error updating post:", error);
-        
-        if (error.name === 'ValidationError') {
-            return res.status(400).json({ 
-                message: "Invalid post data", 
-                errors: Object.values(error.errors).map(err => err.message)
-            });
-        }
-
-        res.status(500).json({ 
-            message: "Error updating post", 
-            error: error.message 
-        });
-    }
-};
-
-// Delete a community post
-export const deletePost = async (req, res) => {
-    try {
-        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(400).json({ message: "Invalid post ID" });
-        }
-
-        const post = await CommunityPost.findOne({ 
-            _id: req.params.id, 
-            userId: req.user._id 
-        });
-
-        if (!post) {
-            return res.status(404).json({ message: "Post not found or unauthorized" });
-        }
-
-        await CommunityPost.findByIdAndDelete(req.params.id);
-        res.status(200).json({ message: "Post deleted successfully" });
-    } catch (error) {
-        console.error("Error deleting post:", error);
-        res.status(500).json({ 
-            message: "Error deleting post", 
-            error: error.message 
-        });
-    }
-};
-
-// Like/Unlike a post
-export const toggleLike = async (req, res) => {
-    try {
-        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(400).json({ message: "Invalid post ID" });
-        }
-
-        const post = await CommunityPost.findById(req.params.id);
-        
-        if (!post) {
-            return res.status(404).json({ message: "Post not found" });
-        }
-
-        const likeIndex = post.likes.indexOf(req.user._id);
-        
-        if (likeIndex === -1) {
-            // Like the post
-            post.likes.push(req.user._id);
-        } else {
-            // Unlike the post
-            post.likes.splice(likeIndex, 1);
-        }
-
-        await post.save();
-        
-        const populatedPost = await CommunityPost.findById(post._id)
-            .populate('userId', 'fullName')
-            .populate('likes', 'fullName')
-            .populate('comments.userId', 'fullName');
-
-        res.status(200).json(populatedPost);
-    } catch (error) {
-        console.error("Error toggling like:", error);
-        res.status(500).json({ 
-            message: "Error toggling like", 
-            error: error.message 
-        });
-    }
-};
-
-// Add a comment to a post
-export const addComment = async (req, res) => {
-    try {
-        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(400).json({ message: "Invalid post ID" });
-        }
-
-        if (!req.body.content || req.body.content.trim().length === 0) {
-            return res.status(400).json({ message: "Comment content is required" });
-        }
-
-        const post = await CommunityPost.findById(req.params.id);
-        
-        if (!post) {
-            return res.status(404).json({ message: "Post not found" });
-        }
-
-        post.comments.push({
-            userId: req.user._id,
-            content: req.body.content.trim()
-        });
-
-        await post.save();
-        
-        const populatedPost = await CommunityPost.findById(post._id)
-            .populate('userId', 'fullName')
-            .populate('likes', 'fullName')
-            .populate('comments.userId', 'fullName');
-
-        res.status(200).json(populatedPost);
-    } catch (error) {
-        console.error("Error adding comment:", error);
-        res.status(500).json({ 
-            message: "Error adding comment", 
-            error: error.message 
-        });
-    }
-}; 
+export const addComment = asyncHandler(async (req, res) => {
+  const { content } = req.body ?? {};
+  if (typeof content !== "string" || !content.trim() || content.trim().length > 1000) {
+    throw new ApiError(400, "Enter a comment between 1 and 1000 characters");
+  }
+  const post = await populated(CommunityPost.findByIdAndUpdate(
+    postId(req),
+    { $push: { comments: { userId: req.user._id, content: content.trim() } } },
+    { new: true, runValidators: true }
+  ));
+  if (!post) throw new ApiError(404, "Post not found");
+  res.json(post);
+});

@@ -1,55 +1,28 @@
-import express from 'express' ;
-import http from 'http';
-import dotenv from 'dotenv'
-import cookieParser from "cookie-parser"
-import cors from 'cors';
-import path from 'path';
-import { ConnectDB } from './lib/db.js';
-import { initSocket } from './lib/socket.js';
-import errorHandler from './middlewares/error.middleware.js';
-import authRoutes from './routes/auth.route.js';
-import goalRoutes from './routes/goal.route.js';
-import communityRoutes from './routes/community.route.js';
-import resumeRoutes from './routes/resume.route.js'
+import http from "node:http";
+import mongoose from "mongoose";
+import { createApp } from "./app.js";
+import { loadConfig } from "./lib/config.js";
+import { ConnectDB } from "./lib/db.js";
+import { initSocket } from "./lib/socket.js";
 
-const app = express() ;
-
-dotenv.config();
-
-// Force port to 5000
-const PORT = 5000;
-const __dirname = path.resolve();
-
-// CORS configuration
-app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174"
-    ],
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
-}));
-
-app.use(express.json({limit:"10mb"}));
-app.use(express.urlencoded({limit:"10mb" , extended:true}));
-
-app.use(cookieParser());
-
-app.use("/api/auth" , authRoutes) ;
-app.use("/api/goal" , goalRoutes) ;
-app.use("/api/community", communityRoutes);
-app.use("/api/resume", resumeRoutes);
-
-app.use(errorHandler);
-
-// Share one HTTP server between Express and the Socket.IO signalling server.
-const server = http.createServer(app);
-initSocket(server);
-
-server.listen(PORT , () => {
-    console.log("Server is running on PORT:" +PORT);
-    ConnectDB();
-});
+try {
+  const { port, host } = loadConfig();
+  await ConnectDB();
+  const server = http.createServer(createApp());
+  const io = initSocket(server);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, resolve);
+  });
+  console.log(`PathPilot listening on ${host}:${port}`);
+  const shutDown = () => {
+    io.close(() => { void mongoose.disconnect(); });
+  };
+  process.once("SIGINT", shutDown);
+  process.once("SIGTERM", shutDown);
+} catch (error) {
+  const message = error.name === "Error" && !error.code ? error.message : error.code || error.name;
+  console.error("PathPilot startup failed:", message);
+  await mongoose.disconnect();
+  process.exitCode = 1;
+}

@@ -1,0 +1,46 @@
+import express from "express";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import mongoose from "mongoose";
+import { getAllowedOrigins } from "./lib/config.js";
+import errorHandler from "./middlewares/error.middleware.js";
+import authRoutes from "./routes/auth.route.js";
+import goalRoutes from "./routes/goal.route.js";
+import communityRoutes from "./routes/community.route.js";
+import resumeRoutes from "./routes/resume.route.js";
+
+export function createApp() {
+  const app = express();
+  const origins = getAllowedOrigins();
+  app.disable("x-powered-by");
+  app.use(cors({ origin: origins, credentials: true }));
+  app.use((req, res, next) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        req.headers.origin && !origins.includes(req.headers.origin)) {
+      return res.status(403).json({ message: "Origin not allowed" });
+    }
+    next();
+  });
+  const smallBody = express.json({ limit: "128kb", inflate: false });
+  const avatarBody = express.json({ limit: "3mb", inflate: false });
+  const formBody = express.urlencoded({ limit: "128kb", extended: false, inflate: false });
+  app.use((req, res, next) =>
+    (req.path.toLowerCase().replace(/\/$/, "") === "/api/auth/update-profile" ? avatarBody : smallBody)(req, res, next));
+  app.use(formBody);
+  app.use(cookieParser());
+  app.get("/health", (req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable" });
+  });
+  app.use("/api", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  app.use("/api/auth", authRoutes);
+  app.use("/api/goal", goalRoutes);
+  app.use("/api/community", communityRoutes);
+  app.use("/api/resume", resumeRoutes);
+  app.use((req, res) => res.status(404).json({ message: "Endpoint not found" }));
+  app.use(errorHandler);
+  return app;
+}

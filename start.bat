@@ -1,3 +1,3 @@
 @echo off
-start cmd /k "cd Backend && npm run dev"
-start cmd /k "cd Frontend && npm run dev"
+start "PathPilot Backend" /D "%~dp0Backend" cmd /k npm run dev
+start "PathPilot Frontend" /D "%~dp0Frontend" cmd /k npm run dev

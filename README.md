@@ -1,6 +1,6 @@
 # 🚀 PathPilot
 
-PathPilot is a full-stack career-oriented platform designed to help users **plan goals, build AI-powered resumes, collaborate with peers, and connect through real-time video calls** — all in one place.
+PathPilot is a full-stack career-oriented platform designed to help users **plan goals, build printable resumes, collaborate with peers, and connect through real-time video calls** — all in one place.
 
 ---
 
@@ -51,11 +51,11 @@ PathPilot is a full-stack career-oriented platform designed to help users **plan
 
 ---
 
-### 🤖 AI Resume Builder
-- Automatically generates resumes using AI
-- AI-written professional summaries
+### Resume Builder
+- Editable resume wizard
+- Local summary templates based on user-provided facts
 - Multiple resume themes & layouts
-- Editable and export-ready resumes
+- Account-scoped browser drafts and print-ready output
  
 <img width="1888" height="918" alt="Screenshot 2025-12-02 104204" src="https://github.com/user-attachments/assets/37a1ffe4-7b5d-4fa4-b95a-72c75c88095d" />
 
@@ -107,22 +107,55 @@ PathPilot is a full-stack career-oriented platform designed to help users **plan
 
 ---
 
-## ⚙️ Installation & Setup
+## Installation and local development
 
-```bash
-# Clone the repository
-git clone https://github.com/your-username/PathPilot.git
+Use Node.js 22 and npm 10 or later, with MongoDB available on the development machine. From this repository:
 
-# Navigate to project folder
-cd PathPilot
+```powershell
+npm --prefix Backend ci
+npm --prefix Frontend ci
+```
 
-# Install backend dependencies
-npm install
+Create an ignored `Backend/.env` with local values. The values below are placeholders for a local installation.
 
-# Start backend server
-npm run server
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27017/pathpilot_dev
+JWT_SECRET=replace-with-a-random-secret
+PORT=5000
+HOST=127.0.0.1
+CLIENT_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
+# Optional avatar uploads. Set all three variables together.
+# CLOUDINARY_CLOUD_NAME=
+# CLOUDINARY_API_KEY=
+# CLOUDINARY_API_SECRET=
+# Optional server-side resume summarization.
+# HF_API_TOKEN=
+# HF_SUMMARIZE_URL=
+```
 
-# Install frontend dependencies
-cd client
-npm install
-npm start
+Run `start.bat` on Windows, or start both commands in separate terminals:
+
+```powershell
+npm --prefix Backend run dev
+npm --prefix Frontend run dev
+```
+
+Open the URL printed by Vite. The backend waits for MongoDB and required configuration before listening. Its `GET /health` reports database readiness. Production requires a random JWT secret of at least 32 characters, HTTPS for the cookie, and an explicit deployment origin allowlist. Keep browser and API on the same site. If an HTTPS reverse proxy serves both the app and API, set `VITE_API_URL=/api` and forward `/socket.io/` with WebSocket support. For separate same-site hosts, set `VITE_API_URL` and optionally `VITE_SOCKET_URL` in the ignored `Frontend/.env` before building. The default uses the browser hostname, backend port 5000 and `/api`. Forward a client IP to the app only through a deliberately configured trusted proxy. The built-in limits use the immediate peer IP for anonymous HTTP requests.
+
+`VITE_TERMS_URL` and `VITE_PRIVACY_URL` can point to approved policy pages. Signup displays legal acceptance when both are available. The browser resume wizard uses local templates and per-account local drafts. The separate Hugging Face route is optional and server-only. Drafts remain in the current browser until its site data is cleared. Legacy drafts saved under the old shared key are excluded from automatic restoration because their original account cannot be determined.
+
+STUN is configured by default. Deployments that need relay coverage can set `VITE_ICE_SERVERS` to a JSON array of WebRTC ICE server descriptors. Vite variables are visible to clients. Keep long-lived TURN secrets out of frontend configuration. Use short-lived credentials issued by the deployment. Calls require HTTPS or localhost for browser media permissions. A dropped signaling session ends the meeting locally and participants can start or join again. The current JWT session expires after seven days. Browser logout clears the local cookie and closes the active client socket. Server-wide token revocation and live migration of rooms would require additional session infrastructure.
+
+## Verification
+
+```powershell
+npm --prefix Backend test
+npm --prefix Frontend test
+npm --prefix Frontend run lint
+npm --prefix Frontend run build
+npm --prefix Backend audit
+npm --prefix Frontend audit
+git diff --check
+```
+
+Backend integration tests launch a fresh MongoDB process on loopback using a temporary database directory and stub both cloud services. Put `mongod` on PATH or set `MONGOD_BINARY` to its executable. Install both packages before running the suite because the signaling tests use the frontend Socket.IO client. The tests do not read either app's local environment files. Source credits in the frontend tutorial README and package notices still apply.

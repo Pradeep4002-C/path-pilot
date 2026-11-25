@@ -1,4 +1,5 @@
-import React, { forwardRef } from "react";
+import { forwardRef } from "react";
+import PropTypes from "prop-types";
 import { Download } from "lucide-react";
 import ResumeHeader from "../ResumeComponents/ResumeHeader";
 import ResumeSection from "../ResumeComponents/ResumeSection";
@@ -114,4 +115,19 @@ const ResumePreview = forwardRef(
   }
 );
 
-export default ResumePreview ;
+ResumePreview.displayName = "ResumePreview";
+ResumePreview.propTypes = {
+  resumeData: PropTypes.shape({
+    personalInfo: PropTypes.shape({ name: PropTypes.string, email: PropTypes.string, phone: PropTypes.string, location: PropTypes.string, linkedin: PropTypes.string, portfolio: PropTypes.string }),
+    summary: PropTypes.string,
+    skills: PropTypes.arrayOf(PropTypes.string),
+    experience: PropTypes.arrayOf(PropTypes.shape({ title: PropTypes.string, duration: PropTypes.string, company: PropTypes.string, description: PropTypes.string })),
+    education: PropTypes.arrayOf(PropTypes.shape({ degree: PropTypes.string, institution: PropTypes.string, year: PropTypes.string, gpa: PropTypes.string })),
+    projects: PropTypes.arrayOf(PropTypes.shape({ name: PropTypes.string, link: PropTypes.string, technologies: PropTypes.string, description: PropTypes.string })),
+  }),
+  selectedFontClass: PropTypes.string,
+  selectedThemeColors: PropTypes.shape({ colors: PropTypes.string, accent: PropTypes.string }).isRequired,
+  downloadResume: PropTypes.func,
+};
+
+export default ResumePreview;

@@ -69,14 +69,6 @@ communityPostSchema.virtual('commentCount').get(function() {
     return this.comments.length;
 });
 
-// Pre-save middleware to ensure unique likes
-communityPostSchema.pre('save', function(next) {
-    if (this.isModified('likes')) {
-        this.likes = [...new Set(this.likes)];
-    }
-    next();
-});
-
 const CommunityPost = mongoose.model('CommunityPost', communityPostSchema);
 
 export default CommunityPost; 

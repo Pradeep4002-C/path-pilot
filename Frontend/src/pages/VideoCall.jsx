@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Phone,
   Video,
@@ -12,38 +12,23 @@ import {
   MonitorOff,
   MessageSquare,
   Users,
-  Settings,
-  MoreVertical,
   Hand,
   Grid3x3,
   User,
   Maximize2,
   Minimize2,
-  Volume2,
-  VolumeX,
   Shield,
   Wifi,
   WifiOff,
   Clock,
-  Download,
-  Upload,
   Activity,
   X,
 } from 'lucide-react';
 import { socket } from '../lib/socket';
+import { getIceServers } from '../lib/config.js';
 import { useAuthStore } from '../store/useAuthStore';
 
-// Public STUN servers. Two participants on the same network/simple NATs can
-// connect with STUN alone. A TURN server would be required for restrictive
-// NATs/firewalls to relay media (see the final report for this limitation).
-const servers = {
-  iceServers: [
-    {
-      urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'],
-    },
-  ],
-  iceCandidatePoolSize: 10,
-};
+const servers = { iceServers: getIceServers() };
 
 const VideoCall = () => {
   const authUser = useAuthStore((state) => state.authUser);
@@ -60,7 +45,6 @@ const VideoCall = () => {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showParticipants, setShowParticipants] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // grid or speaker
   const [connectionQuality, setConnectionQuality] = useState('excellent');
@@ -84,6 +68,9 @@ const VideoCall = () => {
 
   // Refs that the signalling handlers read so they never see stale closures.
   const pcRef = useRef(null);
+  const displayRef = useRef(null);
+  const pendingMedia = useRef({ id: 0 }).current;
+  const actionPending = useRef(false);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const roomIdRef = useRef('');
@@ -215,9 +202,11 @@ const VideoCall = () => {
         setCallStatus('connected');
         setError('');
       } else if (state === 'failed') {
-        setError('The call connection failed. Please end the call and try again.');
+        setCallStatus('interrupted');
+        setError('The call connection failed. End this call and try again.');
       } else if (state === 'disconnected') {
-        setError('Connection interrupted. Trying to reconnect…');
+        setCallStatus('interrupted');
+        setError('The call connection was interrupted. End and rejoin if it does not recover.');
       }
     };
 
@@ -231,6 +220,48 @@ const VideoCall = () => {
   }, []);
 
   // Signalling event wiring. Registered once; handlers only read refs/setters.
+  const endCall = useCallback((message = '') => {
+    pendingMedia.id++;
+    actionPending.current = false;
+    displayRef.current?.getTracks().forEach((track) => track.stop());
+    displayRef.current = null;
+    setShowJoinModal(false);
+    if (roomIdRef.current && socket.connected) {
+      socket.emit('leave-room', { roomId: roomIdRef.current });
+    }
+    roomIdRef.current = '';
+    socket.disconnect();
+
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch { /* already closed */ }
+      pcRef.current = null;
+    }
+
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+      setLocalStream(null);
+    }
+
+    pendingCandidatesRef.current = [];
+    remoteStreamRef.current = null;
+    setRemoteStream(null);
+    setCallStatus('idle');
+    setCallId('');
+    setIsScreenSharing(false);
+    setShowChat(false);
+    setShowParticipants(false);
+    setChatMessages([]);
+    setRemoteUser(null);
+    setRemoteMuted(false);
+    setRemoteVideoEnabled(true);
+    setRemoteHandRaised(false);
+    setHandRaised(false);
+    setIsAudioEnabled(true);
+    setIsVideoEnabled(true);
+    setError(message);
+  }, [pendingMedia]);
+
   useEffect(() => {
     const s = socket;
 
@@ -302,29 +333,9 @@ const VideoCall = () => {
       }
     };
 
-    const onPeerLeft = () => {
-      pendingCandidatesRef.current = [];
-      const peer = pcRef.current;
-      if (peer) {
-        try { peer.close(); } catch { /* already closed */ }
-      }
-      pcRef.current = null;
-      remoteStreamRef.current = null;
-      setRemoteStream(null);
-      setRemoteUser(null);
-      setRemoteMuted(false);
-      setRemoteVideoEnabled(true);
-      setRemoteHandRaised(false);
-      setChatMessages([]);
-      setCallId('');
-      roomIdRef.current = '';
-      if (localStreamRef.current) {
-        setCallStatus('ready');
-        setShowJoinModal(false);
-        setError('The other participant left the call.');
-      } else {
-        setCallStatus('idle');
-      }
+    const onPeerLeft = () => endCall('The other participant left. Start or join a new meeting to continue.');
+    const onDisconnect = () => {
+      if (roomIdRef.current) endCall('The call connection closed. Start or join a meeting to reconnect.');
     };
 
     const onMediaState = ({ isAudioEnabled: audio, isVideoEnabled: video } = {}) => {
@@ -350,6 +361,7 @@ const VideoCall = () => {
     s.on('peer-joined', onPeerJoined);
     s.on('signal', onSignal);
     s.on('peer-left', onPeerLeft);
+    s.on('disconnect', onDisconnect);
     s.on('media-state', onMediaState);
     s.on('hand-raise', onHandRaise);
     s.on('chat-message', onChatMessage);
@@ -359,12 +371,13 @@ const VideoCall = () => {
       s.off('peer-joined', onPeerJoined);
       s.off('signal', onSignal);
       s.off('peer-left', onPeerLeft);
+      s.off('disconnect', onDisconnect);
       s.off('media-state', onMediaState);
       s.off('hand-raise', onHandRaise);
       s.off('chat-message', onChatMessage);
       s.off('connect_error', onConnectError);
     };
-  }, []);
+  }, [endCall]);
 
   // Release everything when the participant leaves the page.
   useEffect(() => {
@@ -372,7 +385,10 @@ const VideoCall = () => {
       if (roomIdRef.current && socket.connected) {
         socket.emit('leave-room', { roomId: roomIdRef.current });
       }
-      if (socket.connected) socket.disconnect();
+      socket.disconnect();
+      pendingMedia.id++;
+      displayRef.current?.getTracks().forEach((track) => track.stop());
+      displayRef.current = null;
       if (pcRef.current) {
         try { pcRef.current.close(); } catch { /* already closed */ }
       }
@@ -381,7 +397,7 @@ const VideoCall = () => {
       }
       if (callTimerRef.current) clearInterval(callTimerRef.current);
     };
-  }, []);
+  }, [pendingMedia]);
 
   const handleMediaError = (err) => {
     const name = err?.name;
@@ -404,12 +420,14 @@ const VideoCall = () => {
       setError('Your browser does not support camera and microphone access.');
       return;
     }
+    const request = ++pendingMedia.id;
     try {
       setError('');
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: 1280, height: 720 },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      if (request !== pendingMedia.id) { stream.getTracks().forEach((track) => track.stop()); return; }
       localStreamRef.current = stream;
       setLocalStream(stream);
 
@@ -423,8 +441,7 @@ const VideoCall = () => {
       setShowJoinModal(true);
       ensureSocket();
     } catch (err) {
-      console.error("Error accessing media devices:", err);
-      handleMediaError(err);
+      if (request === pendingMedia.id) handleMediaError(err);
     }
   };
 
@@ -444,15 +461,19 @@ const VideoCall = () => {
     });
 
   const createCall = async () => {
+    if (actionPending.current) return;
     if (!localStreamRef.current) {
       setError('Please allow camera and microphone access first.');
       return;
     }
     try {
       setError('');
+      actionPending.current = true;
+      const request = pendingMedia.id;
       setCallStatus('connecting');
       const s = ensureSocket();
       const res = await emitWithAck(s, 'create-room', {});
+      if (request !== pendingMedia.id) return;
       if (!res?.ok) {
         setError('Failed to create call. Please try again.');
         setCallStatus('ready');
@@ -469,10 +490,11 @@ const VideoCall = () => {
       console.error('Error creating call:', err);
       setError('Failed to create call. Please try again.');
       setCallStatus('ready');
-    }
+    } finally { actionPending.current = false; }
   };
 
   const answerCall = async () => {
+    if (actionPending.current) return;
     if (!localStreamRef.current) {
       setError('Please allow camera and microphone access first.');
       return;
@@ -484,65 +506,38 @@ const VideoCall = () => {
     }
     try {
       setError('');
+      actionPending.current = true;
+      const request = pendingMedia.id;
       setCallStatus('connecting');
       const s = ensureSocket();
+      roomIdRef.current = id;
+      isOffererRef.current = false;
+      pendingCandidatesRef.current = [];
+      createPeerConnection();
       const res = await emitWithAck(s, 'join-room', { roomId: id });
+      if (request !== pendingMedia.id) return;
       if (!res?.ok) {
+        roomIdRef.current = '';
+        pcRef.current?.close();
+        pcRef.current = null;
         if (res?.error === 'ROOM_FULL') setError('This call already has two participants.');
         else if (res?.error === 'INVALID_ROOM') setError('That Meeting ID is not valid.');
         else setError('Call not found. Please check the Meeting ID.');
         setCallStatus('ready');
         return;
       }
-      roomIdRef.current = id;
-      isOffererRef.current = false;
-      pendingCandidatesRef.current = [];
       if (Array.isArray(res.peers) && res.peers[0]) setRemoteUser(res.peers[0]);
       createPeerConnection();
       setShowJoinModal(false);
       // Await the host's offer (see the signal handler).
     } catch (err) {
       console.error('Error answering call:', err);
+      roomIdRef.current = '';
+      pcRef.current?.close();
+      pcRef.current = null;
       setError('Failed to join call. Please try again.');
       setCallStatus('ready');
-    }
-  };
-
-  const endCall = () => {
-    if (roomIdRef.current && socket.connected) {
-      socket.emit('leave-room', { roomId: roomIdRef.current });
-    }
-    roomIdRef.current = '';
-    if (socket.connected) socket.disconnect();
-
-    if (pcRef.current) {
-      try { pcRef.current.close(); } catch { /* already closed */ }
-      pcRef.current = null;
-    }
-
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => track.stop());
-      localStreamRef.current = null;
-      setLocalStream(null);
-    }
-
-    pendingCandidatesRef.current = [];
-    remoteStreamRef.current = null;
-    setRemoteStream(null);
-    setCallStatus('idle');
-    setCallId('');
-    setIsScreenSharing(false);
-    setShowChat(false);
-    setShowParticipants(false);
-    setChatMessages([]);
-    setRemoteUser(null);
-    setRemoteMuted(false);
-    setRemoteVideoEnabled(true);
-    setRemoteHandRaised(false);
-    setHandRaised(false);
-    setIsAudioEnabled(true);
-    setIsVideoEnabled(true);
-    setError('');
+    } finally { actionPending.current = false; }
   };
 
   const toggleVideo = () => {
@@ -570,6 +565,9 @@ const VideoCall = () => {
   };
 
   const stopScreenShare = useCallback(async () => {
+    const display = displayRef.current;
+    displayRef.current = null;
+    display?.getTracks().forEach((track) => track.stop());
     const peer = pcRef.current;
     const stream = localStreamRef.current;
     if (!peer || !stream) {
@@ -578,7 +576,8 @@ const VideoCall = () => {
     }
     const videoTrack = stream.getVideoTracks()[0];
     const sender = peer.getSenders().find(s => s.track?.kind === 'video');
-    if (sender && videoTrack) await sender.replaceTrack(videoTrack);
+    try { if (sender && videoTrack) await sender.replaceTrack(videoTrack); }
+    catch { setError('Could not restore the camera after screen sharing.'); }
     setIsScreenSharing(false);
   }, []);
 
@@ -588,12 +587,13 @@ const VideoCall = () => {
     if (!isScreenSharing) {
       try {
         const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        if (pcRef.current !== peer) { screenStream.getTracks().forEach((track) => track.stop()); return; }
+        displayRef.current = screenStream;
         const screenTrack = screenStream.getVideoTracks()[0];
 
         const sender = peer.getSenders().find(s => s.track?.kind === 'video');
-        if (sender) {
-          await sender.replaceTrack(screenTrack);
-        }
+        if (!sender || !screenTrack) { await stopScreenShare(); return; }
+        await sender.replaceTrack(screenTrack);
 
         screenTrack.onended = () => {
           stopScreenShare();
@@ -601,7 +601,7 @@ const VideoCall = () => {
 
         setIsScreenSharing(true);
       } catch (err) {
-        console.error("Error sharing screen:", err);
+        await stopScreenShare();
         if (err?.name !== 'AbortError') {
           setError('Screen sharing was cancelled or is not available on this device.');
         }
@@ -611,19 +611,27 @@ const VideoCall = () => {
     }
   };
 
-  const copyCallId = () => {
-    navigator.clipboard.writeText(callId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyCallId = async () => {
+    try {
+      await navigator.clipboard.writeText(callId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError('Could not copy the meeting ID. Select and copy it manually.');
+    }
   };
 
-  const toggleFullscreen = () => {
-    if (!isFullscreen) {
-      containerRef.current?.requestFullscreen();
-    } else {
-      document.exitFullscreen();
-    }
-    setIsFullscreen(!isFullscreen);
+  useEffect(() => {
+    const update = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await containerRef.current?.requestFullscreen();
+    } catch { setError('Fullscreen is unavailable.'); }
   };
 
   const toggleHandRaise = () => {
@@ -636,7 +644,7 @@ const VideoCall = () => {
 
   const sendMessage = () => {
     const text = newMessage.trim();
-    if (!text) return;
+    if (!text || !socket.connected || !roomIdRef.current) return;
     const at = Date.now();
     const message = {
       id: `${at}-local`,
@@ -934,7 +942,7 @@ const VideoCall = () => {
         </div>
 
         {/* Call ID Display */}
-        {callId && (callStatus === 'connecting' || callStatus === 'connected') && (
+        {callId && (callStatus === 'connecting' || callStatus === 'connected' || callStatus === 'interrupted') && (
           <div className="mt-6 flex justify-center">
             <div className={`backdrop-blur-xl border-2 rounded-2xl px-6 py-4 shadow-2xl ${
               isDarkMode 
@@ -979,16 +987,16 @@ const VideoCall = () => {
 
       {/* Floating Control Bar */}
       <div
-        className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50"
+        className="fixed inset-x-2 bottom-3 z-50 flex justify-center pointer-events-none sm:bottom-6"
         onMouseEnter={() => setIsHoveringControls(true)}
         onMouseLeave={() => setIsHoveringControls(false)}
       >
-        <div className={`backdrop-blur-2xl border-2 rounded-3xl shadow-2xl transition-all transform ${
+        <div className={`pointer-events-auto max-w-full backdrop-blur-2xl border-2 rounded-3xl shadow-2xl transition-all transform ${
           isDarkMode 
             ? 'bg-gray-900/95 border-gray-800' 
             : 'bg-white/95 border-gray-200'
-        } ${isHoveringControls ? 'scale-105' : 'scale-100'}`}>
-          <div className="px-6 py-4">
+        } ${isHoveringControls ? 'sm:scale-105' : 'scale-100'}`}>
+          <div className="p-2 sm:px-6 sm:py-4">
             {/* Pre-Call Controls */}
             {callStatus === 'idle' && (
               <div className="flex items-center gap-4">
@@ -1031,12 +1039,12 @@ const VideoCall = () => {
             )}
 
             {/* Active Call Controls */}
-            {(callStatus === 'connecting' || callStatus === 'connected') && (
-              <div className="flex items-center gap-3">
+            {(callStatus === 'connecting' || callStatus === 'connected' || callStatus === 'interrupted') && (
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
                 {/* Microphone */}
                 <button
                   onClick={toggleAudio}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     isAudioEnabled
                       ? isDarkMode
                         ? 'bg-gray-800 text-white hover:bg-gray-700'
@@ -1055,7 +1063,7 @@ const VideoCall = () => {
                 {/* Camera */}
                 <button
                   onClick={toggleVideo}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     isVideoEnabled
                       ? isDarkMode
                         ? 'bg-gray-800 text-white hover:bg-gray-700'
@@ -1074,7 +1082,7 @@ const VideoCall = () => {
                 {/* Screen Share */}
                 <button
                   onClick={toggleScreenShare}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     isScreenSharing
                       ? 'bg-blue-500 text-white hover:bg-blue-600'
                       : isDarkMode
@@ -1095,14 +1103,14 @@ const VideoCall = () => {
                 {/* Hand Raise */}
                 <button
                   onClick={toggleHandRaise}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     handRaised
                       ? 'bg-yellow-500 text-white hover:bg-yellow-600 animate-bounce'
                       : isDarkMode
                       ? 'bg-gray-800 text-white hover:bg-gray-700'
                       : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
                   }`}
-                  title="Raise hand"
+                  title="Raise hand" aria-pressed={handRaised}
                 >
                   <Hand className="w-6 h-6" />
                 </button>
@@ -1110,14 +1118,14 @@ const VideoCall = () => {
                 {/* Chat */}
                 <button
                   onClick={() => setShowChat(!showChat)}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 relative ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 relative ${
                     showChat
                       ? 'bg-blue-500 text-white'
                       : isDarkMode
                       ? 'bg-gray-800 text-white hover:bg-gray-700'
                       : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
                   }`}
-                  title="Chat"
+                  title="Chat" aria-expanded={showChat}
                 >
                   <MessageSquare className="w-6 h-6" />
                   {chatMessages.length > 0 && (
@@ -1130,14 +1138,14 @@ const VideoCall = () => {
                 {/* Participants */}
                 <button
                   onClick={() => setShowParticipants(!showParticipants)}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     showParticipants
                       ? 'bg-blue-500 text-white'
                       : isDarkMode
                       ? 'bg-gray-800 text-white hover:bg-gray-700'
                       : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
                   }`}
-                  title="Participants"
+                  title="Participants" aria-expanded={showParticipants}
                 >
                   <Users className="w-6 h-6" />
                 </button>
@@ -1145,7 +1153,7 @@ const VideoCall = () => {
                 {/* View Mode */}
                 <button
                   onClick={() => setViewMode(viewMode === 'grid' ? 'speaker' : 'grid')}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     isDarkMode
                       ? 'bg-gray-800 text-white hover:bg-gray-700'
                       : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
@@ -1158,7 +1166,7 @@ const VideoCall = () => {
                 {/* Fullscreen */}
                 <button
                   onClick={toggleFullscreen}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
+                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
                     isDarkMode
                       ? 'bg-gray-800 text-white hover:bg-gray-700'
                       : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
@@ -1172,26 +1180,9 @@ const VideoCall = () => {
                   )}
                 </button>
 
-                {/* More Options */}
-                <button
-                  onClick={() => setShowSettings(!showSettings)}
-                  className={`p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    showSettings
-                      ? 'bg-blue-500 text-white'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title="More options"
-                >
-                  <MoreVertical className="w-6 h-6" />
-                </button>
-
-                <div className={`h-12 w-px ${isDarkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
-
                 {/* End Call */}
                 <button
-                  onClick={endCall}
+                  onClick={() => endCall()}
                   className="p-4 bg-red-500 text-white rounded-2xl hover:bg-red-600 transition-all transform hover:scale-110 shadow-xl hover:shadow-2xl"
                   title="Leave call"
                 >
@@ -1206,14 +1197,17 @@ const VideoCall = () => {
       {/* Join Modal */}
       {showJoinModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn">
-          <div className={`w-full max-w-md rounded-3xl shadow-2xl p-8 ${
+          <div role="dialog" aria-modal="true" aria-labelledby="meeting-title" tabIndex={-1}
+            ref={(node) => { if (node && !node.contains(document.activeElement)) node.focus(); }}
+            onKeyDown={(event) => { if (event.key === "Escape") endCall(); }}
+            className={`w-full max-w-md max-h-full overflow-y-auto rounded-3xl shadow-2xl p-4 sm:p-8 ${
             isDarkMode ? 'bg-gray-900 border-2 border-gray-800' : 'bg-white'
           }`}>
             <div className="text-center mb-6">
               <div className="inline-block p-4 bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 rounded-2xl mb-4">
                 <Video className="w-8 h-8 text-white" />
               </div>
-              <h2 className={`text-2xl font-bold mb-2 ${
+              <h2 id="meeting-title" className={`text-2xl font-bold mb-2 ${
                 isDarkMode ? 'text-white' : 'text-gray-900'
               }`}>
                 Join Meeting
@@ -1226,7 +1220,7 @@ const VideoCall = () => {
             <div className="space-y-4">
               <input
                 type="text"
-                placeholder="Your name (optional)"
+                aria-label="Local display name" placeholder="Local display name"
                 value={userName}
                 onChange={(e) => setUserName(e.target.value)}
                 className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
@@ -1239,7 +1233,7 @@ const VideoCall = () => {
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Meeting ID (to join existing call)"
+                  aria-label="Meeting ID" placeholder="Meeting ID (to join existing call)"
                   value={callId}
                   onChange={(e) => setCallId(e.target.value)}
                   className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
@@ -1267,7 +1261,7 @@ const VideoCall = () => {
               </div>
 
               <button
-                onClick={() => setShowJoinModal(false)}
+                onClick={() => endCall()}
                 className={`w-full py-3 rounded-xl font-medium transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 text-gray-300 hover:bg-gray-700'
@@ -1283,7 +1277,7 @@ const VideoCall = () => {
 
       {/* Chat Panel */}
       {showChat && (
-        <div className={`fixed right-6 bottom-28 w-96 h-[500px] rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
+        <div className={`fixed right-2 sm:right-6 bottom-28 w-[min(24rem,calc(100vw-1rem))] h-[min(500px,calc(100dvh-10rem))] rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
           isDarkMode 
             ? 'bg-gray-900/95 border-gray-800' 
             : 'bg-white/95 border-gray-200'
@@ -1298,7 +1292,7 @@ const VideoCall = () => {
                 Chat
               </h3>
               <button
-                onClick={() => setShowChat(false)}
+                type="button" aria-label="Close chat" onClick={() => setShowChat(false)}
                 className={`p-2 rounded-lg transition-all ${
                   isDarkMode
                     ? 'hover:bg-gray-800 text-gray-400'
@@ -1355,11 +1349,11 @@ const VideoCall = () => {
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Type a message..."
+                aria-label="Chat message" maxLength={2000} placeholder="Type a message..."
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
-                className={`flex-1 px-4 py-2 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
+                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) sendMessage(); }}
+                className={`min-w-0 flex-1 px-4 py-2 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
                   isDarkMode
                     ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500'
                     : 'bg-gray-50 border-gray-200 text-gray-900'
@@ -1379,7 +1373,7 @@ const VideoCall = () => {
 
       {/* Participants Panel */}
       {showParticipants && (
-        <div className={`fixed right-6 bottom-28 w-80 rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
+        <div className={`fixed right-2 sm:right-6 bottom-28 w-[min(20rem,calc(100vw-1rem))] rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
           isDarkMode 
             ? 'bg-gray-900/95 border-gray-800' 
             : 'bg-white/95 border-gray-200'
@@ -1394,7 +1388,7 @@ const VideoCall = () => {
                 Participants ({callStatus === 'connected' ? 2 : 1})
               </h3>
               <button
-                onClick={() => setShowParticipants(false)}
+                type="button" aria-label="Close participants" onClick={() => setShowParticipants(false)}
                 className={`p-2 rounded-lg transition-all ${
                   isDarkMode
                     ? 'hover:bg-gray-800 text-gray-400'
@@ -1476,7 +1470,7 @@ const VideoCall = () => {
       )}
 
       {/* CSS Animations */}
-      <style jsx>{`
+      <style>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }

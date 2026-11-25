@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import useGoalsStore from "../store/useGoalsStore.js";
+import { goalCounts, formatTargetDate } from "../lib/goalMetrics.js";
 import { useAuthStore } from '../store/useAuthStore.js';
 import {
   Target,
@@ -10,39 +12,27 @@ import {
   Sparkles,
   Trophy,
   Flame,
-  Star,
   Zap,
-  Award,
   TrendingUp,
   Clock,
   CheckCircle2,
   ArrowRight,
-  Crown,
   Rocket,
-  Calendar,
-  MessageSquare,
-  Bell,
   Settings,
-  LogOut,
   ChevronRight,
   BarChart3,
   Activity,
 } from "lucide-react";
 
 const UserPage = () => {
-  const { authUser} = useAuthStore();
-  const navigate = useNavigate();
+  const authUser = useAuthStore((state) => state.authUser);
+  const { goals, fetchGoals, isLoading, error } = useGoalsStore();
   const [hoveredCard, setHoveredCard] = useState(null);
-  const [time, setTime] = useState(new Date());
-  const [userName] = useState(authUser.fullName); // Get from auth context
-  const [userLevel] = useState(5);
-  const [userPoints] = useState(1250);
-  const [streak] = useState(7);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const [time] = useState(() => new Date());
+  const userName = authUser.fullName;
+  useEffect(() => { fetchGoals(); }, [fetchGoals]);
+  const { totalGoals, completedGoals, completionRate } = goalCounts(goals);
+  const hasMetrics = !isLoading && !error;
 
   const getGreeting = () => {
     const hour = time.getHours();
@@ -60,7 +50,7 @@ const UserPage = () => {
       gradient: "from-blue-500 via-blue-600 to-indigo-700",
       glowColor: "blue",
       description: "Track progress and achieve your learning milestones",
-      stats: { label: "Active Goals", value: "8" },
+      stats: { label: "Active Goals", value: hasMetrics ? totalGoals : "—" },
       badge: "🎯",
       particles: ["💡", "📚", "✨"],
     },
@@ -72,72 +62,46 @@ const UserPage = () => {
       gradient: "from-purple-500 via-purple-600 to-pink-700",
       glowColor: "purple",
       description: "Connect, share experiences, and grow together",
-      stats: { label: "Active Members", value: "2.5K+" },
+      stats: { label: "Discussion feed", value: "Open" },
       badge: "👥",
       particles: ["💬", "🤝", "🌟"],
     },
     {
       id: "resume",
-      title: "AI Resume Builder",
+      title: "Resume Builder",
       icon: FileText,
       route: "/resume",
       gradient: "from-emerald-500 via-green-600 to-teal-700",
       glowColor: "emerald",
-      description: "Create stunning resumes with AI-powered assistance",
-      stats: { label: "Templates", value: "15+" },
+      description: "Build and print a resume using your own information",
+      stats: { label: "Document layouts", value: "5" },
       badge: "📄",
       particles: ["✍️", "🎨", "⚡"],
     },
     {
       id: "placement",
-      title: "Video Consultation",
+      title: "Video Calls",
       icon: Video,
       route: "/videocall",
       gradient: "from-orange-500 via-amber-600 to-yellow-700",
       glowColor: "orange",
-      description: "Connect face-to-face with placement officers",
-      stats: { label: "Available Now", value: "Live" },
+      description: "Start or join a one-to-one meeting",
+      stats: { label: "Room capacity", value: "2" },
       badge: "📹",
       particles: ["🎥", "💼", "🔥"],
     },
   ];
 
   const quickStats = [
-    {
-      icon: Trophy,
-      label: "Level",
-      value: userLevel,
-      color: "text-yellow-500",
-      bg: "bg-yellow-50",
-    },
-    {
-      icon: Zap,
-      label: "Points",
-      value: userPoints,
-      color: "text-blue-500",
-      bg: "bg-blue-50",
-    },
-    {
-      icon: Flame,
-      label: "Streak",
-      value: `${streak} days`,
-      color: "text-orange-500",
-      bg: "bg-orange-50",
-    },
-    {
-      icon: Award,
-      label: "Achievements",
-      value: "12",
-      color: "text-purple-500",
-      bg: "bg-purple-50",
-    },
+    { icon: Target, label: "Active goals", value: totalGoals, color: "text-blue-600", bg: "bg-blue-50" },
+    { icon: Trophy, label: "Completed", value: completedGoals, color: "text-yellow-600", bg: "bg-yellow-50" },
+    { icon: Zap, label: "Completion", value: Math.round(completionRate) + "%", color: "text-blue-600", bg: "bg-blue-50" },
+    { icon: Flame, label: "Archived", value: goals.filter((goal) => goal.status === "Archived").length, color: "text-orange-600", bg: "bg-orange-50" },
   ];
-
-  const recentActivity = [
-    { icon: CheckCircle2, text: "Completed Java DSA module", time: "2h ago", color: "text-green-500" },
-    { icon: MessageSquare, text: "Posted in Community", time: "5h ago", color: "text-blue-500" },
-    { icon: FileText, text: "Updated Resume", time: "1d ago", color: "text-purple-500" },
-  ];
+  const recentActivity = [...goals].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 3).map((goal) => ({
+    id: goal._id, icon: CheckCircle2, text: goal.text, time: formatTargetDate(goal.updatedAt),
+    color: "text-green-600",
+  }));
 
   return (
     <div
@@ -193,15 +157,9 @@ const UserPage = () => {
             </div>
 
             <div className="flex items-center gap-3">
-              <button className="relative p-3 bg-white/80 backdrop-blur-xl rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:scale-110 border border-gray-200">
-                <Bell className="w-6 h-6 text-gray-700" />
-                <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-600 rounded-full text-white text-xs flex items-center justify-center font-bold animate-bounce">
-                  3
-                </div>
-              </button>
-              <button className="p-3 bg-white/80 backdrop-blur-xl rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:scale-110 border border-gray-200">
-                <Settings className="w-6 h-6 text-gray-700" />
-              </button>
+              <Link to="/settings" aria-label="Settings" className="rounded-2xl border border-gray-200 bg-white/80 p-3 shadow-lg">
+                <Settings className="h-6 w-6 text-gray-700" />
+              </Link>
             </div>
           </div>
 
@@ -231,14 +189,14 @@ const UserPage = () => {
                       Everything you need in one powerful platform.
                     </p>
                     <div className="flex flex-wrap gap-3 justify-center lg:justify-start">
-                      <button className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all flex items-center gap-2">
+                      <Link to="/resume" className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all flex items-center gap-2">
                         <Sparkles className="w-5 h-5" />
-                        Get Started
-                      </button>
-                      <button className="px-6 py-3 bg-white/80 backdrop-blur-sm text-gray-800 rounded-xl font-bold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all flex items-center gap-2 border border-gray-200">
+                        Build Resume
+                      </Link>
+                      <Link to="/goals" className="px-6 py-3 bg-white/80 backdrop-blur-sm text-gray-800 rounded-xl font-bold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all flex items-center gap-2 border border-gray-200">
                         <BarChart3 className="w-5 h-5" />
                         View Progress
-                      </button>
+                      </Link>
                     </div>
                   </div>
 
@@ -256,7 +214,7 @@ const UserPage = () => {
                           <div className={`relative ${stat.bg} backdrop-blur-xl rounded-2xl p-6 shadow-xl border border-white/50 transform hover:scale-110 transition-all`}>
                             <Icon className={`w-8 h-8 ${stat.color} mb-3`} />
                             <div className="text-3xl font-black text-gray-900 mb-1">
-                              {stat.value}
+                              {hasMetrics ? stat.value : "—"}
                             </div>
                             <div className="text-sm font-medium text-gray-600">
                               {stat.label}
@@ -292,9 +250,9 @@ const UserPage = () => {
               const isHovered = hoveredCard === card.id;
 
               return (
-                <div
+                <Link
                   key={card.id}
-                  onClick={() => navigate(card.route)}
+                  to={card.route}
                   onMouseEnter={() => setHoveredCard(card.id)}
                   onMouseLeave={() => setHoveredCard(null)}
                   className="group relative cursor-pointer animate-slideIn"
@@ -383,7 +341,7 @@ const UserPage = () => {
                   <div className={`absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-1/2 h-1 bg-gradient-to-r ${card.gradient} rounded-full transition-all duration-500 ${
                     isHovered ? "opacity-100 w-3/4" : "opacity-0"
                   }`}></div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -401,11 +359,12 @@ const UserPage = () => {
                   Recent Activity
                 </h3>
                 <div className="space-y-4">
-                  {recentActivity.map((activity, index) => {
+                  {!recentActivity.length && <p className="text-gray-600">{isLoading ? "Loading your goals…" : error || "Create a goal to see activity here."}</p>}
+                  {recentActivity.map((activity) => {
                     const Icon = activity.icon;
                     return (
-                      <div
-                        key={index}
+                      <Link to="/goals"
+                        key={activity.id}
                         className="flex items-center gap-4 p-4 bg-gray-50/50 rounded-2xl hover:bg-gray-100/50 transition-all group cursor-pointer"
                       >
                         <div className={`p-3 ${activity.color} bg-opacity-10 rounded-xl group-hover:scale-110 transition-transform`}>
@@ -416,7 +375,7 @@ const UserPage = () => {
                           <p className="text-sm text-gray-500">{activity.time}</p>
                         </div>
                         <ChevronRight className="w-5 h-5 text-gray-400 group-hover:translate-x-1 transition-transform" />
-                      </div>
+                      </Link>
                     );
                   })}
                 </div>
@@ -433,32 +392,7 @@ const UserPage = () => {
                 Achievements
               </h3>
               <div className="space-y-4">
-                {[
-                  { icon: "🏆", label: "First Goal Completed", rarity: "Common" },
-                  { icon: "🔥", label: "7-Day Streak", rarity: "Rare" },
-                  { icon: "⭐", label: "Community Leader", rarity: "Epic" },
-                  { icon: "👑", label: "Level 5 Reached", rarity: "Legendary" },
-                ].map((achievement, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center gap-4 p-4 bg-gradient-to-r from-yellow-50 to-orange-50 rounded-2xl hover:shadow-lg transition-all group cursor-pointer"
-                  >
-                    <div className="text-3xl transform group-hover:scale-125 transition-transform">
-                      {achievement.icon}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-bold text-gray-900">{achievement.label}</p>
-                      <span className={`text-xs px-2 py-1 rounded-full font-semibold ${
-                        achievement.rarity === "Legendary" ? "bg-purple-100 text-purple-700" :
-                        achievement.rarity === "Epic" ? "bg-blue-100 text-blue-700" :
-                        achievement.rarity === "Rare" ? "bg-green-100 text-green-700" :
-                        "bg-gray-100 text-gray-700"
-                      }`}>
-                        {achievement.rarity}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                <p className="text-gray-700">{completedGoals ? "First goal completed" : "Complete a goal to earn your first achievement."}</p>
               </div>
             </div>
           </div>
@@ -466,7 +400,7 @@ const UserPage = () => {
       </div>
 
       {/* CSS Animations */}
-      <style jsx>{`
+      <style>{`
         @keyframes slideIn {
           from {
             opacity: 0;

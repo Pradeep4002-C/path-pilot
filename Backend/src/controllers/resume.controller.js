@@ -1,41 +1,27 @@
 import Resume from "../models/resume.model.js";
-import { summarizeText } from "../utils/aiSummarizer.js"; // AI logic
+import { summarizeText } from "../utils/aiSummarizer.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { ApiError } from "../utils/ApiError.js";
 
-// POST /api/resume/summarize
-export const summarizeResume = async (req, res) => {
-  try {
-    const { text } = req.body;
-
-    if (!text) return res.status(400).json({ message: "Resume text is required" });
-
-    const summary = await summarizeText(text); // Call to AI logic
-    return res.status(200).json({ summary });
-  } catch (err) {
-    console.error("Summarization error:", err);
-    res.status(500).json({ message: "Failed to summarize resume" });
+export const summarizeResume = asyncHandler(async (req, res) => {
+  const { text } = req.body ?? {};
+  if (typeof text !== "string" || !text.trim() || text.length > 12000) {
+    throw new ApiError(400, "Enter resume text up to 12,000 characters");
   }
-};
-
-// POST /api/resume/save
-export const saveResume = async (req, res) => {
+  if (!process.env.HF_API_TOKEN) throw new ApiError(503, "Resume summarization is unavailable");
   try {
-    const { resumeText, summarizedText, font, theme, type } = req.body;
-
-    const userId = req.user._id; // Ensure you're using auth middleware
-
-    const newResume = new Resume({
-      userId,
-      resumeText,
-      summarizedText,
-      font,
-      theme,
-      type,
-    });
-
-    await newResume.save();
-    res.status(201).json({ message: "Resume saved successfully" });
-  } catch (err) {
-    console.error("Save error:", err);
-    res.status(500).json({ message: "Failed to save resume" });
+    res.json({ summary: await summarizeText(text.trim()) });
+  } catch {
+    throw new ApiError(502, "The summary service did not respond successfully");
   }
-};
+});
+
+export const saveResume = asyncHandler(async (req, res) => {
+  const { resumeText, summarizedText, font, theme, type } = req.body ?? {};
+  if (typeof resumeText !== "string" || !resumeText.trim() || resumeText.length > 12000 ||
+      [summarizedText, font, theme, type].some((value) => value !== undefined && (typeof value !== "string" || value.length > 12000))) {
+    throw new ApiError(400, "Enter valid resume content");
+  }
+  await Resume.create({ userId: req.user._id, resumeText, summarizedText, font, theme, type });
+  res.status(201).json({ message: "Resume saved successfully" });
+});

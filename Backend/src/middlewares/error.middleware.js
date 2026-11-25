@@ -1,32 +1,22 @@
-import AppError from '../utils/AppError.js';
+import { ApiError } from "../utils/ApiError.js";
 
-const errorHandler = (err, req, res, next) => {
-  err.statusCode = err.statusCode || 500;
-  err.status = err.status || 'error';
-
-  if (process.env.NODE_ENV === 'development') {
-    res.status(err.statusCode).json({
-      status: err.status,
-      error: err,
-      message: err.message,
-      stack: err.stack
-    });
-  } else {
-    // Production mode
-    if (err.isOperational) {
-      res.status(err.statusCode).json({
-        status: err.status,
-        message: err.message
-      });
-    } else {
-      // Programming or unknown errors
-      console.error('ERROR 💥', err);
-      res.status(500).json({
-        status: 'error',
-        message: 'Something went wrong!'
-      });
-    }
+export default function errorHandler(error, req, res, next) {
+  if (res.headersSent) return next(error);
+  if (error instanceof ApiError) {
+    return res.status(error.statusCode).json({ message: error.message });
   }
-};
-
-export default errorHandler; 
+  if (error.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request is too large" });
+  }
+  if (error.type === "encoding.unsupported") {
+    return res.status(415).json({ message: "Unsupported request encoding" });
+  }
+  if (error.type === "entity.parse.failed" || error.name === "CastError") {
+    return res.status(400).json({ message: "Invalid request data" });
+  }
+  if (error.name === "ValidationError") {
+    return res.status(400).json({ message: "Invalid request data" });
+  }
+  console.error("Request failed:", req.method, error.name, error.code ?? "");
+  return res.status(500).json({ message: "Something went wrong" });
+}

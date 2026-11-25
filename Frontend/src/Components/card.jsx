@@ -1,4 +1,5 @@
 import * as React from "react"
+import PropTypes from "prop-types"
 import { cn } from '../lib/utils.js'
 
 const Card = React.forwardRef(({ className, ...props }, ref) => (
@@ -56,5 +57,12 @@ const CardFooter = React.forwardRef(({ className, ...props }, ref) => (
   />
 ))
 CardFooter.displayName = "CardFooter"
+
+Card.propTypes = { className: PropTypes.string };
+CardHeader.propTypes = { className: PropTypes.string };
+CardTitle.propTypes = { className: PropTypes.string };
+CardDescription.propTypes = { className: PropTypes.string };
+CardContent.propTypes = { className: PropTypes.string };
+CardFooter.propTypes = { className: PropTypes.string };
 
 export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }

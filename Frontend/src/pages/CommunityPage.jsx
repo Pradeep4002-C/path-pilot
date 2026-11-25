@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   MessageCircle,
@@ -14,53 +14,50 @@ import {
   Search,
   TrendingUp,
   AlertCircle,
-  Share2,
   Bookmark,
-  MoreHorizontal,
   Send,
-  Image,
-  Smile,
   Hash,
-  Award,
   Clock,
   Eye,
   ThumbsUp,
   Sparkles,
-  Star,
   Flame,
   Zap,
   MessageSquare,
   ArrowUp,
-  Pin,
   Edit,
   CheckCircle,
 } from 'lucide-react';
 import useCommunityStore from '../store/useCommunityStore.js';
+import { useAuthStore } from '../store/useAuthStore.js';
 
 const CommunityPage = () => {
   // Local state for UI
   const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
   const [postCategory, setPostCategory] = useState('General');
-  const [commentContent, setCommentContent] = useState('');
+  const [commentDrafts, setCommentDrafts] = useState({});
   const [selectedPost, setSelectedPost] = useState(null);
+  const commentContent = commentDrafts[selectedPost?._id] ?? '';
   const [showCommentForm, setShowCommentForm] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('newest'); // newest, popular, trending
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [hoveredPost, setHoveredPost] = useState(null);
   const [bookmarkedPosts, setBookmarkedPosts] = useState([]);
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const isDarkMode = false;
+  const [editingId, setEditingId] = useState(null);
 
   // Zustand store
   const {
     posts,
     loading,
+    saving,
     error,
     fetchPosts,
     createPost,
+    updatePost,
     deletePost,
     toggleLike,
     addComment,
@@ -68,22 +65,8 @@ const CommunityPage = () => {
 
   const navigate = useNavigate();
 
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [user, setUser] = useState(null);
-
-  useEffect(() => {
-    const checkAuth = () => {
-      const token = localStorage.getItem('token');
-      const userData = localStorage.getItem('user');
-
-      if (token && userData) {
-        setIsAuthenticated(true);
-        setUser(JSON.parse(userData));
-      }
-    };
-
-    checkAuth();
-  }, []);
+  const user = useAuthStore((state) => state.authUser);
+  const isAuthenticated = Boolean(user);
 
   useEffect(() => {
     fetchPosts();
@@ -178,13 +161,10 @@ const CommunityPage = () => {
       return;
     }
 
-    await createPost({
-      title: postTitle.trim(),
-      content: postContent.trim(),
-      category: postCategory,
-    });
-
-    if (!error) {
+    const fields = { title: postTitle.trim(), content: postContent.trim(), category: postCategory };
+    const saved = editingId ? await updatePost(editingId, fields) : await createPost(fields);
+    if (saved) {
+      setEditingId(null);
       setPostTitle('');
       setPostContent('');
       setPostCategory('General');
@@ -201,10 +181,8 @@ const CommunityPage = () => {
       return;
     }
 
-    await addComment(selectedPost._id, commentContent.trim());
-
-    if (!error) {
-      setCommentContent('');
+    if (await addComment(selectedPost._id, commentContent.trim())) {
+      setCommentDrafts((drafts) => ({ ...drafts, [selectedPost._id]: '' }));
     }
   };
 
@@ -214,6 +192,15 @@ const CommunityPage = () => {
       return;
     }
     await toggleLike(postId);
+  };
+
+  const beginEdit = (post) => {
+    setEditingId(post._id);
+    setPostTitle(post.title);
+    setPostContent(post.content);
+    setPostCategory(post.category);
+    setShowCreateForm(true);
+    document.getElementById('community-composer')?.scrollIntoView({ block: 'start' });
   };
 
   const handleDeletePost = async (postId) => {
@@ -271,27 +258,26 @@ const CommunityPage = () => {
 
   const isPostLiked = (post) => {
     if (!isAuthenticated || !user) return false;
-    return post.likes.some((like) =>
-      typeof like === 'string' ? like === user._id : like._id === user._id
+    return (post.likes ?? []).some((like) =>
+      typeof like === 'string' ? like === user._id : like?._id === user._id
     );
   };
 
-  const ErrorDisplay = ({ error, onDismiss }) => (
-    <div className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 mb-6 flex items-center justify-between shadow-lg animate-slideDown">
+  const renderError = () => (
+    <div role="alert" className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 mb-6 flex items-center justify-between shadow-lg animate-slideDown">
       <div className="flex items-center">
         <div className="bg-red-100 rounded-full p-2 mr-3">
           <AlertCircle className="h-5 w-5 text-red-600" />
         </div>
         <span className="text-red-800 font-medium">{error}</span>
       </div>
-      {onDismiss && (
         <button
-          onClick={onDismiss}
+          type="button" aria-label="Dismiss error"
+          onClick={() => useCommunityStore.setState({ error: null })}
           className="text-red-500 hover:text-red-700 text-xl font-bold transition-colors"
         >
           ×
         </button>
-      )}
     </div>
   );
 
@@ -341,7 +327,7 @@ const CommunityPage = () => {
             </span>
           </h1>
           <p className="text-xl text-gray-600 mb-6">
-            Connect, Share & Grow with 10,000+ Students
+            Share experiences and ask questions about placement preparation
           </p>
 
           {/* Quick Action Pills */}
@@ -349,29 +335,26 @@ const CommunityPage = () => {
             <div className="px-4 py-2 bg-white rounded-full shadow-md flex items-center gap-2 hover:shadow-lg transition-all cursor-pointer group">
               <Flame className="w-4 h-4 text-orange-500 group-hover:animate-bounce" />
               <span className="text-sm font-semibold text-gray-700">
-                45 trending now
+                {postsArray.length} discussions
               </span>
             </div>
             <div className="px-4 py-2 bg-white rounded-full shadow-md flex items-center gap-2 hover:shadow-lg transition-all cursor-pointer group">
               <Zap className="w-4 h-4 text-yellow-500 group-hover:animate-pulse" />
               <span className="text-sm font-semibold text-gray-700">
-                New: Interview Tips
+                Browse by category
               </span>
             </div>
             <div className="px-4 py-2 bg-white rounded-full shadow-md flex items-center gap-2 hover:shadow-lg transition-all cursor-pointer group">
-              <Star className="w-4 h-4 text-purple-500 group-hover:rotate-12 transition-transform" />
+              <Bookmark className="w-4 h-4 text-purple-500" />
               <span className="text-sm font-semibold text-gray-700">
-                Featured Posts
+                {bookmarkedPosts.length} saved this visit
               </span>
             </div>
           </div>
         </div>
 
         {error && (
-          <ErrorDisplay
-            error={error}
-            onDismiss={() => useCommunityStore.setState({ error: null })}
-          />
+          <>{renderError()}<button className="btn btn-sm mb-4" type="button" onClick={fetchPosts}>Refresh discussions</button></>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
@@ -441,7 +424,7 @@ const CommunityPage = () => {
             <div className="bg-gradient-to-br from-blue-700 via-purple-700 to-pink-700 rounded-2xl shadow-xl p-6 text-white">
               <h3 className="text-xl font-bold mb-5 flex items-center">
                 <TrendingUp className="h-6 w-6 mr-2" />
-                Live Stats
+                Discussion activity
               </h3>
               <div className="space-y-4">
                 <div className="bg-white/20 backdrop-blur-sm rounded-xl p-4 hover:bg-white/30 transition-all">
@@ -459,7 +442,7 @@ const CommunityPage = () => {
                   <div className="flex justify-between items-center">
                     <div className="flex items-center">
                       <Flame className="w-5 h-5 mr-2" />
-                      <span className="font-medium">Active Today</span>
+                      <span className="font-medium">Posts Today</span>
                     </div>
                     <span className="text-2xl font-bold">
                       {
@@ -504,26 +487,20 @@ const CommunityPage = () => {
               </div>
             </div>
 
-            {/* Trending Topics */}
+            {/* Topics in the feed */}
             <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-xl p-6 border border-gray-100">
               <h3 className="text-xl font-bold mb-5 flex items-center">
                 <Hash className="h-6 w-6 mr-2 text-blue-600" />
-                Trending Topics
+                Topics in the feed
               </h3>
               <div className="space-y-3">
-                {[
-                  { tag: 'PlacementTips', count: 234 },
-                  { tag: 'InterviewExp', count: 189 },
-                  { tag: 'CompanyReview', count: 156 },
-                  { tag: 'ResumeHelp', count: 142 },
-                  { tag: 'CodingHelp', count: 128 },
-                ].map((topic, idx) => (
+                {categoriesWithCounts.filter((category) => category.name !== 'All').map((topic) => (
                   <button
-                    key={idx}
+                    key={topic.name} type="button" onClick={() => setSelectedCategory(topic.name)}
                     className="w-full flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 transition-all group"
                   >
                     <span className="font-medium text-gray-700 group-hover:text-blue-600 transition-colors">
-                      #{topic.tag}
+                      {topic.name}
                     </span>
                     <span className="text-xs text-gray-600 bg-gray-100 px-3 py-1 rounded-full">
                       {topic.count} posts
@@ -537,7 +514,7 @@ const CommunityPage = () => {
           {/* Main Content */}
           <div className="lg:col-span-3 space-y-6">
             {/* Enhanced Search and Filter Bar */}
-            <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-xl p-6 border border-gray-100">
+            <div id="community-composer" className="scroll-mt-24 bg-white/80 backdrop-blur-xl rounded-2xl shadow-xl p-6 border border-gray-100">
               <div className="flex flex-col lg:flex-row gap-4">
                 {/* Search */}
                 <div className="flex-1 relative group">
@@ -565,9 +542,9 @@ const CommunityPage = () => {
                 {/* Create Post Button */}
                 {isAuthenticated && (
                   <button
-                    onClick={() => setShowCreateForm(!showCreateForm)}
+                    onClick={() => { if (editingId) { setPostTitle(''); setPostContent(''); setPostCategory('General'); setEditingId(null); setShowCreateForm(true); } else setShowCreateForm(!showCreateForm); }}
                     className="px-6 py-3 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 text-white rounded-xl font-bold hover:shadow-xl transition-all transform hover:scale-105 flex items-center whitespace-nowrap"
-                    disabled={loading}
+                    disabled={loading || saving}
                   >
                     <Plus className="h-5 w-5 mr-2" />
                     New Post
@@ -579,14 +556,15 @@ const CommunityPage = () => {
               {showCreateForm && isAuthenticated && (
                 <div className="mt-6 pt-6 border-t-2 border-gray-100 animate-slideDown">
                   <form onSubmit={handlePostSubmit}>
+                    <h2 className="mb-3 text-lg font-semibold">{editingId ? 'Edit discussion' : 'New discussion'}</h2>
                     <div className="mb-4">
                       <div className="flex items-center gap-3 mb-4">
                         <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-lg">
-                          {user?.name?.charAt(0).toUpperCase() || 'U'}
+                          {user?.fullName?.charAt(0).toUpperCase() || 'U'}
                         </div>
                         <div>
                           <p className="font-bold text-gray-900">
-                            {user?.name || 'User'}
+                            {user?.fullName || 'User'}
                           </p>
                           <p className="text-sm text-gray-500">
                             Share your thoughts with the community
@@ -597,7 +575,7 @@ const CommunityPage = () => {
                       <input
                         type="text"
                         className="w-full px-5 py-4 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent mb-4 font-semibold text-lg"
-                        placeholder="What's the title of your post?"
+                        aria-label="Discussion title" minLength={3} maxLength={200} placeholder="What's the title of your post?"
                         value={postTitle}
                         onChange={(e) => setPostTitle(e.target.value)}
                         required
@@ -605,7 +583,7 @@ const CommunityPage = () => {
 
                       <textarea
                         className="w-full px-5 py-4 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                        rows="6"
+                        rows="6" aria-label="Discussion content" minLength={10} maxLength={5000}
                         placeholder="Share your experiences, ask questions, or start a discussion..."
                         value={postContent}
                         onChange={(e) => setPostContent(e.target.value)}
@@ -627,28 +605,14 @@ const CommunityPage = () => {
                           ))}
                         </select>
 
-                        <button
-                          type="button"
-                          className="p-2 hover:bg-gray-100 rounded-lg transition-all"
-                          title="Add image"
-                        >
-                          <Image className="w-5 h-5 text-gray-500" />
-                        </button>
-                        <button
-                          type="button"
-                          className="p-2 hover:bg-gray-100 rounded-lg transition-all"
-                          title="Add emoji"
-                        >
-                          <Smile className="w-5 h-5 text-gray-500" />
-                        </button>
                       </div>
 
                       <div className="flex gap-3">
                         <button
                           type="button"
-                          onClick={() => setShowCreateForm(false)}
+                          onClick={() => { setShowCreateForm(false); if (editingId) { setEditingId(null); setPostTitle(''); setPostContent(''); setPostCategory('General'); } }}
                           className="px-6 py-3 text-gray-600 hover:bg-gray-100 rounded-xl transition-all font-semibold"
-                          disabled={loading}
+                          disabled={loading || saving}
                         >
                           Cancel
                         </button>
@@ -656,10 +620,10 @@ const CommunityPage = () => {
                           type="submit"
                           className="px-8 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
                           disabled={
-                            loading || !postTitle.trim() || !postContent.trim()
+                            saving || loading || !postTitle.trim() || !postContent.trim()
                           }
                         >
-                          {loading ? (
+                          {saving ? (
                             <>
                               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
                               Posting...
@@ -667,7 +631,7 @@ const CommunityPage = () => {
                           ) : (
                             <>
                               <Send className="w-5 h-5 mr-2" />
-                              Post
+                              {editingId ? 'Save changes' : 'Post'}
                             </>
                           )}
                         </button>
@@ -781,18 +745,19 @@ const CommunityPage = () => {
 
                           {/* Action Menu */}
                           <div className="flex items-center gap-2">
+                            {isUserPost(post) && <button type="button" title="Edit post" aria-label="Edit post" disabled={saving} onClick={() => beginEdit(post)}><Edit className="h-5 w-5" /></button>}
                             {isUserPost(post) && (
-                              <button
+                              <button aria-label="Delete post"
                                 onClick={() => handleDeletePost(post._id)}
                                 className="p-2 hover:bg-red-50 text-gray-400 hover:text-red-500 rounded-lg transition-all"
-                                disabled={loading}
+                                disabled={loading || saving}
                                 title="Delete post"
                               >
                                 <Trash2 className="h-5 w-5" />
                               </button>
                             )}
                             <button
-                              onClick={() => toggleBookmark(post._id)}
+                              aria-label={isBookmarked ? 'Remove session bookmark' : 'Bookmark for this visit'} aria-pressed={isBookmarked} onClick={() => toggleBookmark(post._id)}
                               className={`p-2 rounded-lg transition-all ${
                                 isBookmarked
                                   ? 'bg-yellow-50 text-yellow-600'
@@ -805,12 +770,6 @@ const CommunityPage = () => {
                                   isBookmarked ? 'fill-current' : ''
                                 }`}
                               />
-                            </button>
-                            <button
-                              className="p-2 hover:bg-gray-100 text-gray-400 rounded-lg transition-all"
-                              title="More options"
-                            >
-                              <MoreHorizontal className="h-5 w-5" />
                             </button>
                           </div>
                         </div>
@@ -850,13 +809,13 @@ const CommunityPage = () => {
                           <div className="flex items-center gap-2">
                             {/* Like Button */}
                             <button
-                              onClick={() => handleLikePost(post._id)}
+                              aria-label={isLiked ? 'Unlike post' : 'Like post'} aria-pressed={isLiked} onClick={() => handleLikePost(post._id)}
                               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition-all transform hover:scale-105 ${
                                 isLiked
                                   ? 'bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg'
                                   : 'bg-white text-gray-700 hover:bg-gray-100 border-2 border-gray-200'
                               }`}
-                              disabled={loading}
+                              disabled={loading || saving}
                             >
                               <Heart
                                 className={`h-5 w-5 ${
@@ -869,7 +828,7 @@ const CommunityPage = () => {
                             </button>
 
                             {/* Comment Button */}
-                            <button
+                            <button type="button" aria-label="Show comments" aria-expanded={showCommentForm && selectedPost?._id === post._id}
                               onClick={() => {
                                 setSelectedPost(post);
                                 setShowCommentForm(
@@ -883,11 +842,7 @@ const CommunityPage = () => {
                               <span>{post.comments?.length || 0}</span>
                             </button>
 
-                            {/* Share Button */}
-                            <button className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold bg-white text-gray-700 hover:bg-green-50 hover:text-green-600 transition-all border-2 border-gray-200 hover:border-green-300 transform hover:scale-105">
-                              <Share2 className="h-5 w-5" />
-                              <span>Share</span>
-                            </button>
+
                           </div>
 
                           {/* Trending Indicator */}
@@ -910,16 +865,16 @@ const CommunityPage = () => {
                             <form onSubmit={handleCommentSubmit} className="mb-6">
                               <div className="flex gap-3">
                                 <div className="w-10 h-10 bg-gradient-to-br from-green-500 to-blue-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
-                                  {user?.name?.charAt(0).toUpperCase() || 'U'}
+                                  {user?.fullName?.charAt(0).toUpperCase() || 'U'}
                                 </div>
                                 <div className="flex-1">
                                   <textarea
                                     className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none bg-white"
-                                    rows="3"
+                                    rows="3" aria-label="Write a comment" maxLength={1000}
                                     placeholder="Share your thoughts..."
                                     value={commentContent}
                                     onChange={(e) =>
-                                      setCommentContent(e.target.value)
+                                      setCommentDrafts((drafts) => ({ ...drafts, [post._id]: e.target.value }))
                                     }
                                     required
                                   />
@@ -928,10 +883,10 @@ const CommunityPage = () => {
                                       type="submit"
                                       className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
                                       disabled={
-                                        loading || !commentContent.trim()
+                                        saving || loading || !commentContent.trim()
                                       }
                                     >
-                                      {loading ? (
+                                      {saving ? (
                                         <>
                                           <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
                                           Posting...
@@ -1031,7 +986,7 @@ const CommunityPage = () => {
       </button>
 
       {/* CSS Animations */}
-      <style jsx>{`
+      <style>{`
         @keyframes slideDown {
           from {
             opacity: 0;

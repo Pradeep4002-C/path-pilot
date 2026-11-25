@@ -1,31 +1,28 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuthStore } from '../store/useAuthStore.js';
 import { Sparkles, Camera } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
 const ProfilePage = () => {
-  const { authUser, updateProfile, loading } = useAuthStore();
+  const { authUser, updateProfile, isUpdatingProfile: loading } = useAuthStore();
   const [selectedImg, setSelectedImg] = useState(null);
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-
+    e.target.value = "";
+    if (!file || loading) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      toast.error("Choose a PNG, JPEG or WebP image up to 2 MB");
+      return;
+    }
     const reader = new FileReader();
-    reader.readAsDataURL(file);
-
+    reader.onerror = () => toast.error("Could not read the picture");
     reader.onload = async () => {
-      const base64Image = reader.result;
-      setSelectedImg(base64Image);
-      try {
-        await updateProfile({ profilePic: base64Image });
-        toast.success('Profile photo updated successfully');
-      } catch (error) {
-        console.error('Photo update error:', error);
-        toast.error('Failed to update photo');
-        setSelectedImg(null);
-      }
+      setSelectedImg(reader.result);
+      await updateProfile({ profilePic: reader.result });
+      setSelectedImg(null);
     };
+    reader.readAsDataURL(file);
   };
 
   if (!authUser) {
@@ -94,8 +91,9 @@ const ProfilePage = () => {
                     <input
                       type="file"
                       id="avatar-upload"
-                      className="hidden"
-                      accept="image/*"
+                      className="sr-only"
+                      aria-label="Upload profile photo"
+                      accept="image/png,image/jpeg,image/webp"
                       onChange={handleImageUpload}
                       disabled={loading}
                     />

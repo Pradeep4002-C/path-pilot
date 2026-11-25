@@ -1,15 +1,8 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.model.js';
-
-// Origins allowed to open a signalling connection. Kept in sync with the
-// Express CORS config in src/index.js.
-const ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5174",
-    "http://127.0.0.1:5174",
-];
+import { getAllowedOrigins } from './config.js';
+import { randomUUID } from 'node:crypto';
 
 // Room ids accepted from clients (socket.io auto-generated ids / our uuid /
 // the previous firebase-style ids). Kept deliberately strict so a client
@@ -19,11 +12,8 @@ const ROOM_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 // A room holds at most two participants (one-to-one video calling).
 const MAX_ROOM_SIZE = 2;
 
-// roomId -> Map<socketId, { id, fullName }>
-const rooms = new Map();
-
 function parseCookies(header = "") {
-    const out = {};
+    const out = Object.create(null);
     header.split(";").forEach((part) => {
         const idx = part.indexOf("=");
         if (idx === -1) return;
@@ -44,9 +34,13 @@ function parseCookies(header = "") {
 const publicUser = (user) => ({ id: String(user._id ?? user.id), fullName: user.fullName });
 
 export function initSocket(httpServer) {
+    const rooms = new Map();
+    const allowedOrigins = getAllowedOrigins();
     const io = new Server(httpServer, {
+        maxHttpBufferSize: 128 * 1024,
+        allowRequest: (req, done) => done(null, !req.headers.origin || allowedOrigins.includes(req.headers.origin)),
         cors: {
-            origin: ALLOWED_ORIGINS,
+            origin: allowedOrigins,
             credentials: true,
             methods: ["GET", "POST"],
         },
@@ -64,7 +58,9 @@ export function initSocket(httpServer) {
 
             if (!token) return next(new Error("UNAUTHORIZED"));
 
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+            if (!Number.isFinite(decoded.exp)) return next(new Error("UNAUTHORIZED"));
+            socket.data.expiresAt = decoded.exp * 1000;
             const user = await User.findById(decoded.userId).select("_id fullName");
             if (!user) return next(new Error("UNAUTHORIZED"));
 
@@ -91,6 +87,19 @@ export function initSocket(httpServer) {
     };
 
     io.on("connection", (socket) => {
+        const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
+        expiry.unref();
+        let events = 0;
+        let resetAt = 0;
+        socket.use((_event, next) => {
+            const now = Date.now();
+            if (now >= resetAt) { events = 0; resetAt = now + 10_000; }
+            if (++events > 150) {
+                socket.disconnect(true);
+                return;
+            }
+            next();
+        });
         const reply = (cb, payload) => {
             if (typeof cb === "function") cb(payload);
         };
@@ -98,7 +107,7 @@ export function initSocket(httpServer) {
         // Host: create a private room. Only the returned id can join it.
         socket.on("create-room", (payload, cb) => {
             if (socket.data.roomId) removeFromRoom(socket);
-            const roomId = crypto.randomUUID();
+            const roomId = randomUUID();
             rooms.set(roomId, new Map([[socket.id, socket.data.user]]));
             socket.join(roomId);
             socket.data.roomId = roomId;
@@ -113,7 +122,7 @@ export function initSocket(httpServer) {
             }
             const room = getRoom(roomId);
             if (!room) return reply(cb, { ok: false, error: "ROOM_NOT_FOUND" });
-            if (room.size >= MAX_ROOM_SIZE) return reply(cb, { ok: false, error: "ROOM_FULL" });
+            if (!room.has(socket.id) && room.size >= MAX_ROOM_SIZE) return reply(cb, { ok: false, error: "ROOM_FULL" });
 
             if (socket.data.roomId && socket.data.roomId !== roomId) removeFromRoom(socket);
 
@@ -139,6 +148,10 @@ export function initSocket(httpServer) {
             if (type !== "offer" && type !== "answer" && type !== "ice-candidate") return;
             const room = getRoom(roomId);
             if (!room || !room.has(socket.id)) return;
+            if (!data || typeof data !== "object") return;
+            if (type === "ice-candidate") {
+                if (typeof data.candidate !== "string" || data.candidate.length > 4096) return;
+            } else if (data.type !== type || typeof data.sdp !== "string" || data.sdp.length > 96000) return;
             socket.to(roomId).emit("signal", { from: socket.id, type, data });
         });
 
@@ -173,7 +186,10 @@ export function initSocket(httpServer) {
         });
 
         socket.on("leave-room", () => removeFromRoom(socket));
-        socket.on("disconnect", () => removeFromRoom(socket));
+        socket.on("disconnect", () => {
+            clearTimeout(expiry);
+            removeFromRoom(socket);
+        });
     });
 
     return io;

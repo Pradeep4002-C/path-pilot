@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Mail, Lock, User, ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuthStore } from "../store/useAuthStore";
 
@@ -13,7 +13,10 @@ const SignupPage = () => {
     agreeToTerms: false,
   });
 
-  const { signup } = useAuthStore();
+  const { signup, isSigningUp } = useAuthStore();
+  const { state } = useLocation();
+  const termsUrl = import.meta.env.VITE_TERMS_URL;
+  const privacyUrl = import.meta.env.VITE_PRIVACY_URL;
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -42,6 +45,7 @@ const SignupPage = () => {
     if (!/\S+@\S+\.\S+/.test(formData.email)) return toast.error("Invalid email format");
     if (!formData.password) return toast.error("Password is required");
     if (formData.password.length < 6) return toast.error("Password must be at least 6 characters");
+    if (new TextEncoder().encode(formData.password).length > 72) return toast.error("Password exceeds 72 UTF-8 bytes");
     if (formData.password !== formData.confirmPassword) return toast.error("Passwords do not match");
 
     return true;
@@ -50,7 +54,10 @@ const SignupPage = () => {
   const handleSubmit = (e) => {
     e.preventDefault();
     const success = validateForm();
-    if (success === true) signup(formData);
+    if (success === true && !isSigningUp) {
+      const { fullName, email, password } = formData;
+      signup({ fullName: fullName.trim(), email: email.trim(), password });
+    }
   };
 
   return (
@@ -65,12 +72,12 @@ const SignupPage = () => {
           <div className="space-y-4">
             {/* Existing fields remain the same */}
             <div className="relative">
-              <label className="text-base-content/80 text-sm font-medium mb-1 block">Full Name</label>
+              <label htmlFor="signup-fullName" className="text-base-content/80 text-sm font-medium mb-1 block">Full Name</label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="text"
-                  name="fullName"
+                  id="signup-fullName" autoComplete="name" name="fullName"
                   value={formData.fullName}
                   onChange={handleInputChange}
                   required
@@ -82,12 +89,12 @@ const SignupPage = () => {
 
             {/* Email field remains the same */}
             <div className="relative">
-              <label className="text-base-content/80 text-sm font-medium mb-1 block">Email</label>
+              <label htmlFor="signup-email" className="text-base-content/80 text-sm font-medium mb-1 block">Email</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="email"
-                  name="email"
+                  id="signup-email" autoComplete="username" name="email"
                   value={formData.email}
                   onChange={handleInputChange}
                   required
@@ -99,12 +106,12 @@ const SignupPage = () => {
 
             {/* Password fields remain the same */}
             <div className="relative">
-              <label className="text-base-content/80 text-sm font-medium mb-1 block">Password</label>
+              <label htmlFor="signup-password" className="text-base-content/80 text-sm font-medium mb-1 block">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="password"
-                  name="password"
+                  id="signup-password" autoComplete="new-password" name="password"
                   value={formData.password}
                   onChange={handleInputChange}
                   required
@@ -115,12 +122,12 @@ const SignupPage = () => {
             </div>
 
             <div className="relative">
-              <label className="text-base-content/80 text-sm font-medium mb-1 block">Confirm Password</label>
+              <label htmlFor="signup-confirmPassword" className="text-base-content/80 text-sm font-medium mb-1 block">Confirm Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
                 <input
                   type="password"
-                  name="confirmPassword"
+                  id="signup-confirmPassword" autoComplete="new-password" name="confirmPassword"
                   value={formData.confirmPassword}
                   onChange={handleInputChange}
                   required
@@ -132,38 +139,36 @@ const SignupPage = () => {
           </div>
 
           {/* Terms and Submit button remain the same */}
-          <div className="flex items-center">
+          {termsUrl && privacyUrl && <div className="flex items-center">
             <input
               type="checkbox"
+              id="signup-terms"
               name="agreeToTerms"
               checked={formData.agreeToTerms}
               onChange={handleInputChange}
               required
               className="h-4 w-4 rounded border-gray-300 bg-white text-indigo-600 focus:ring-indigo-600"
             />
-            <label className="ml-2 text-sm text-base-content/80">
+            <label htmlFor="signup-terms" className="ml-2 text-sm text-base-content/80">
               I agree to the{" "}
-              <button type="button" className="text-indigo-600 hover:text-indigo-700 transition-colors">
-                Terms of Service
-              </button>{" "}
+              <a href={termsUrl} className="link">Terms of Service</a>{" "}
               and{" "}
-              <button type="button" className="text-indigo-600 hover:text-indigo-700 transition-colors">
-                Privacy Policy
-              </button>
+              <a href={privacyUrl} className="link">Privacy Policy</a>
             </label>
-          </div>
+          </div>}
 
           <button
             type="submit"
+            disabled={isSigningUp}
             className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-lg font-medium transition-all duration-300 transform hover:scale-[1.02] flex items-center justify-center group"
           >
-            Create Account
+            {isSigningUp ? "Creating account…" : "Create Account"}
             <ArrowRight className="ml-2 w-5 h-5 transform group-hover:translate-x-1 transition-transform" />
           </button>
 
           <p className="text-center text-base-content/70 text-sm">
             Already have an account?{" "}
-            <Link to="/login" className="text-indigo-600 hover:text-indigo-700 transition-colors">
+            <Link to="/login" state={state} className="text-indigo-600 hover:text-indigo-700 transition-colors">
               Sign in
             </Link>
           </p>

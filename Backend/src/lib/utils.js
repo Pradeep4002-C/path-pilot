@@ -1,16 +1,16 @@
-import jwt from 'jsonwebtoken'
+import jwt from "jsonwebtoken";
 
-export const generateToken = (userId,res) => {
-    const token = jwt.sign({userId} , process.env.JWT_SECRET,{
-        expiresIn : "7d" 
-    })
+const cookieOptions = () => ({
+  httpOnly: true,
+  sameSite: "strict",
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+});
 
-    res.cookie("jwt",token,{
-        maxAge: 7*24*60*60*1000, // 7 days (must match the token's expiresIn)
-        httpOnly: true,
-        sameSite:"strict",
-        secure: process.env.NODE_ENV === "production" // only Secure on real HTTPS production; dev (NODE_ENV unset) sends over plain HTTP so keep false
-    })
-
-    return token ;
+export function generateToken(userId, res) {
+  const token = jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: "7d" });
+  res.cookie("jwt", token, { ...cookieOptions(), maxAge: 7 * 24 * 60 * 60 * 1000 });
+  return token;
 }
+
+export const clearSession = (res) => res.clearCookie("jwt", cookieOptions());

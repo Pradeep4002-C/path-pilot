@@ -1,122 +1,97 @@
-import express from "express";
 import User from "../models/User.model.js";
-import bcrypt from "bcrypt";
-import { generateToken } from "../lib/utils.js";
-import cloudinary from "../lib/cloudinary.js";
+import bcrypt from "bcryptjs";
+import { clearSession, generateToken } from "../lib/utils.js";
+import { avatarService } from "../lib/cloudinary.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
 
-export const signup = async (req, res) => {
-  const { email, fullName, password } = req.body;
+const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const account = ({ _id, fullName, email, profilePic }) => ({ _id, fullName, email, profilePic });
 
-  try {
-    // Basic field validation
-    if (!email || !password || !fullName) {
-      return res.status(400).json({ message: "All fields are required!" });
-    }
+// The exact lookup uses the current unique index. The fallback keeps older mixed-case accounts accessible.
+async function findAccount(email) {
+  return await User.findOne({ email }) ||
+    await User.findOne({ email }).collation({ locale: "en", strength: 2 });
+}
 
-    // Password validation
-    if (password.length < 6) {
-      return res.status(400).json({
-        message: "Password must be at least 6 characters",
-      });
-    }
-
-    // Check if user exists
-    const user = await User.findOne({ email });
-    if (user) {
-      return res.status(400).json({ message: "User already exists" });
-    }
-
-    // Hash password
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    // Create new user with all fields
-    const newUser = new User({
-      fullName,
-      email,
-      password: hashedPassword,
-    });
-
-    if (newUser) {
-      generateToken(newUser._id, res);
-      await newUser.save();
-
-      res.status(201).json({
-        _id: newUser._id,
-        fullName : newUser.fullName,
-        email: newUser.email,
-        profilePic: newUser.profilePic,
-      });
-    }
-  } catch (error) {
-    console.log("Error in Signing Up", error.message);
-    res.status(500).json({ message: "Internal Server Error" });
+export const signup = asyncHandler(async (req, res) => {
+  const { email, fullName, password } = req.body ?? {};
+  const normalized = normalizeEmail(email);
+  const name = typeof fullName === "string" ? fullName.trim() : "";
+  if (!name || name.length > 100 || normalized.length > 254 || !emailPattern.test(normalized)) {
+    return res.status(400).json({ message: "Enter a valid email and a name of up to 100 characters" });
   }
-};
-
-export const login = async (req, res) => {
-  const { email, password } = req.body;
-  try {
-    const user = await User.findOne({ email });
-
-    if (!user) return res.status(400).json({ message: "Invalid Credentials" });
-
-    const isPasswordCorrect = await bcrypt.compare(password, user.password);
-    if (!isPasswordCorrect)
-      return res.status(400).json({ message: "Invalid Credentials" });
-
-    generateToken(user._id, res);
-
-    res.status(200).json({
-      _id: user._id,
-      fullName:user.fullName,
-      email: user.email,
-      profilePic: user.profilePic,
-    });
-  } catch (error) {
-    console.log("Error in login credentials", error.message);
-    res.status(500).json({ message: "Internal Server Error" });
+  if (typeof password !== "string" || password.length < 6 || Buffer.byteLength(password) > 72) {
+    return res.status(400).json({ message: "Use a password of at least 6 characters and at most 72 UTF-8 bytes" });
   }
-};
 
-export const logout = async (req, res) => {
+  const duplicate = () => res.status(400).json({ message: "An account already exists for that email" });
+  if (await findAccount(normalized)) return duplicate();
+  const passwordHash = await bcrypt.hash(password, 10);
+  let user;
   try {
-    res.cookie("jwt", "", { maxAge: 0 });
-    res.status(200).json({ message: "Logged Out Successfully" });
+    user = await User.create({ email: normalized, fullName: name, password: passwordHash });
   } catch (error) {
-    console.log("Error in logout controller", error.message);
-    res.status(200).json({ message: "Internal Server Error" });
+    if (error.code === 11000) return duplicate();
+    throw error;
   }
-};
+  generateToken(user._id, res);
+  res.status(201).json(account(user));
+});
 
-export const updateProfile = async (req, res) => {
+export const login = asyncHandler(async (req, res) => {
+  const { email, password } = req.body ?? {};
+  const normalized = normalizeEmail(email);
+  if (!normalized || normalized.length > 254 || typeof password !== "string" || !password || password.length > 4096) {
+    return res.status(400).json({ message: "Enter your email and password" });
+  }
+  const user = await findAccount(normalized);
+  if (!user || !await bcrypt.compare(password, user.password)) {
+    return res.status(400).json({ message: "Email or password is incorrect" });
+  }
+  generateToken(user._id, res);
+  res.status(200).json(account(user));
+});
+
+export function logout(req, res) {
+  clearSession(res);
+  res.status(200).json({ message: "Logged out successfully" });
+}
+
+const maxAvatarBytes = 2 * 1024 * 1024;
+
+function isAvatar(value) {
+  if (typeof value !== "string") return false;
+  const match = value.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return false;
+  const [, type, encoded] = match;
+  if (encoded.length % 4 || encoded.length > Math.ceil(maxAvatarBytes / 3) * 4) return false;
+  const image = Buffer.from(encoded, "base64");
+  if (image.length > maxAvatarBytes) return false;
+  if (type === "png") return image.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  if (type === "jpeg") return image.subarray(0, 3).toString("hex") === "ffd8ff";
+  return image.toString("ascii", 0, 4) === "RIFF" && image.toString("ascii", 8, 12) === "WEBP";
+}
+
+export const updateProfile = asyncHandler(async (req, res) => {
+  const { profilePic } = req.body ?? {};
+  if (!isAvatar(profilePic)) {
+    return res.status(400).json({ message: "Choose a PNG, JPEG or WebP image up to 2 MB" });
+  }
+  const provider = avatarService();
+  if (!provider) return res.status(503).json({ message: "Profile uploads are unavailable" });
+
+  let upload;
   try {
-    const { profilePic } = req.body;
-    const userId = req.user._id;
-
-    if (!profilePic) {
-      return res.status(400).json({ message: "Profile pic is required" });
-    }
-
-    const uploadResponse = await cloudinary.uploader.upload(profilePic);
-    const updatedUser = await User.findByIdAndUpdate(
-      userId,
-      { profilePic: uploadResponse.secure_url },
-      { new: true }
-    ).select("-password");
-
-    res.status(200).json(updatedUser);
-  } catch (error) {
-    console.log("error in update profile:", error);
-    res.status(500).json({ message: "Internal server error" });
+    upload = await provider.uploader.upload(profilePic, { resource_type: "image", timeout: 15000 });
+  } catch {
+    return res.status(502).json({ message: "The profile photo could not be uploaded. Try again." });
   }
-};
+  const updatedUser = await User.findByIdAndUpdate(
+    req.user._id, { profilePic: upload.secure_url }, { new: true }
+  ).select("-password");
+  if (!updatedUser) return res.status(404).json({ message: "Account not found" });
+  res.status(200).json(updatedUser);
+});
 
-export const checkAuth = (req, res) => {
-  try {
-    res.status(200).json(req.user);
-  } catch (error) {
-    console.log("Error in checkAuth controller", error.message);
-    res.status(500).json({ message: "Internal Server Error" });
-  }
-};
+export const checkAuth = (req, res) => res.status(200).json(req.user);

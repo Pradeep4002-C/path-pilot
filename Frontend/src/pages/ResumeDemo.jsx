@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { FileText, ArrowRight } from 'lucide-react';
@@ -9,10 +8,10 @@ const ResumeDemo = () => {
       <div className="max-w-7xl mx-auto">
         <div className="text-center">
           <h1 className="text-4xl font-bold text-base-content/70 mb-4">
-            AI Resume Builder Demo
+            Resume Builder Demo
           </h1>
           <p className="text-lg text-base-content/70 mb-8">
-            Create professional resumes with the power of AI
+            Create and print a resume using your own information
           </p>
         </div>
 
@@ -26,9 +25,9 @@ const ResumeDemo = () => {
             <div className="text-blue-600 mb-4">
               <FileText size={32} />
             </div>
-            <h3 className="text-xl font-semibold mb-2">AI-Powered Content</h3>
+            <h3 className="text-xl font-semibold mb-2">Local Content Templates</h3>
             <p className="text-base-content/70 mb-4">
-              Generate professional resume content using advanced AI technology
+              Start with templates based on the details you enter
             </p>
           </motion.div>
 
@@ -67,7 +66,7 @@ const ResumeDemo = () => {
 
         <div className="mt-12 text-center">
           <Link
-            to="/login"
+            to="/resume"
             className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
           >
             Get Started

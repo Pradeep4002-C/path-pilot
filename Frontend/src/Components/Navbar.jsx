@@ -1,266 +1,115 @@
-import React, { useState, useEffect } from "react";
-import {
-  Home,
-  Briefcase,
-  Users,
-  FileText,
-  Video,
-  Settings,
-  LogOut,
-  User,
-  Moon,
-  Sun,
-  ChevronRight,
-  LogIn,
-  UserPlus,
-  X,
-} from "lucide-react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Briefcase, FileText, Home, LogOut, Menu, Moon, Settings, Sun, User, Users, Video, X } from "lucide-react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 
-const NAVBAR_HEIGHT = 70;
+const publicLinks = [["/", "Home", Home], ["/placements", "Placements", Briefcase], ["/interviews", "Interviews", Video], ["/goalsdemo", "Goal Tracker", Users], ["/resume-demo", "Resume Demo", FileText]];
+const workspaceLinks = [["/user", "Dashboard", Home], ["/goals", "Goals", FileText], ["/resume", "Resume", FileText], ["/community", "Community", Users], ["/videocall", "Calls", Video]];
 
-const Navbar = () => {
+export default function Navbar() {
   const authUser = useAuthStore((state) => state.authUser);
   const logout = useAuthStore((state) => state.logout);
-
+  const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
   const navigate = useNavigate();
-  const location = useLocation();
-
   const [scrolled, setScrolled] = useState(false);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [theme, setTheme] = useState("light");
-  const [isDropdownVisible, setIsDropdownVisible] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem("pathpilot-theme") === "dracula" ? "dracula" : "lemonade"; }
+    catch { return "lemonade"; }
+  });
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-
-    const savedTheme = "lemonade";
-    setTheme(savedTheme);
-    document.documentElement.setAttribute("data-theme", savedTheme);
-
-    window.addEventListener("scroll", handleScroll);
-    document.body.style.paddingTop = `${NAVBAR_HEIGHT}px`;
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      document.body.style.paddingTop = "0";
-    };
+    const onScroll = () => setScrolled(window.scrollY > 50);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const toggleTheme = () => {
-    const newTheme = theme === "lemonade" ? "dracula" : "lemonade";
-    setTheme(newTheme);
-    document.documentElement.setAttribute("data-theme", newTheme);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.classList.toggle("dark", theme === "dracula");
+    try { localStorage.setItem("pathpilot-theme", theme); } catch { /* storage may be disabled */ }
+  }, [theme]);
+
+  const links = authUser ? workspaceLinks : publicLinks;
+  const closeMenus = () => { setMobileOpen(false); setAccountOpen(false); };
+  const closeOnEscape = (event) => {
+    if (event.key !== "Escape") return;
+    if (mobileOpen) document.getElementById("mobile-menu-trigger")?.focus();
+    else if (accountOpen) document.getElementById("account-trigger")?.focus();
+    closeMenus();
   };
-
-  const handleLogoClick = () => {
-    navigate(authUser ? "/user" : "/");
-    setIsMenuOpen(false);
-  };
-
-  const isActive = (path) => location.pathname === path;
-
   const handleLogout = async () => {
-    try {
-      await logout();
-      window.location.href = "/login"; // force reload to ensure store resets UI
-    } catch (error) {
-      console.error("Logout error:", error);
+    if (await logout()) {
+      closeMenus();
+      navigate("/login", { replace: true });
     }
   };
+  const renderLinks = () => links.map(([path, label, Icon]) => (
+    <NavLink end key={path} to={path} onClick={closeMenus}
+      className={({ isActive }) => `flex items-center gap-2 rounded-full px-3 py-2 ${isActive ? "bg-primary text-primary-content" : "hover:bg-base-200"}`}>
+      <Icon size={16} aria-hidden="true" />{label}
+    </NavLink>
+  ));
+  const accountLinks = () => <>
+    <Link to="/profile" onClick={closeMenus} className="flex items-center gap-2 px-3 py-2"><User size={16} /> My Profile</Link>
+    <Link to="/settings" onClick={closeMenus} className="flex items-center gap-2 px-3 py-2"><Settings size={16} /> Settings</Link>
+    <button type="button" disabled={isLoggingOut} onClick={handleLogout} className="flex items-center gap-2 px-3 py-2 text-left">
+      <LogOut size={16} /> {isLoggingOut ? "Signing out…" : "Log Out"}
+    </button>
+  </>;
 
-  return (
-    <>
-      <nav className={`fixed top-0 left-0 w-full z-50 py-3 transition-all duration-300 ${
-        scrolled ? "bg-white/95 dark:bg-gray-900/90 shadow-md backdrop-blur-sm text-gray-800" : "bg-transparent"
-      }`} style={{ height: `${NAVBAR_HEIGHT}px` }}>
-        <div className="max-w-7xl mx-auto px-4 h-full flex items-center justify-between">
-          {/* Logo */}
-          <button onClick={handleLogoClick} className="flex items-center gap-2 group">
-            <div className="bg-primary/10 p-2 rounded-lg group-hover:bg-primary/20 transition-colors">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6 text-primary">
-                <path d="M7 20V6" />
-                <path d="M7 6h4a3.5 3.5 0 0 1 0 7H7" />
-                <path d="M16 16.5h3.5" />
-                <path d="M17 14l2.5 2.5-2.5 2.5" />
-              </svg>
-            </div>
-            <span className="text-xl font-bold bg-clip-text">PathPilot</span>
-            <span className="hidden md:inline px-2 py-1 text-xs font-semibold bg-primary/10 rounded-full ml-2">
-              Student Edition
-            </span>
+  return <>
+    <div aria-hidden="true" className="h-[70px]" />
+    <nav aria-label="Primary" onKeyDown={closeOnEscape}
+      className={`fixed inset-x-0 top-0 z-50 h-[70px] py-3 text-base-content ${scrolled ? "bg-base-100/95 shadow-md backdrop-blur-sm" : "bg-base-100"}`}>
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4">
+        <Link to={authUser ? "/user" : "/"} onClick={closeMenus} className="group flex items-center gap-2">
+          <img src="/pathpilot.svg" alt="" className="h-8 w-8 rounded-lg bg-primary/10 p-1" />
+          <span className="text-xl font-bold">PathPilot</span>
+          <span className="hidden rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold xl:inline">Student Edition</span>
+        </Link>
+        <div className="hidden items-center gap-1 lg:flex">{renderLinks()}</div>
+        <div className="flex items-center gap-2">
+          <button type="button" className="rounded-full p-2" aria-label="Toggle theme" aria-pressed={theme === "dracula"}
+            onClick={() => setTheme(theme === "dracula" ? "lemonade" : "dracula")}>
+            {theme === "dracula" ? <Moon size={20} /> : <Sun size={20} className="text-amber-600" />}
           </button>
-
-          {/* Desktop Nav Links */}
-          <div className="hidden md:flex items-center space-x-1">
-            <NavLink to="/" active={isActive("/")}>
-              <Home size={18} />
-              <span>Home</span>
-            </NavLink>
-            {!authUser && (
-              <>
-                <NavLink to="/placements" active={isActive("/placements")}>
-                  <Briefcase size={18} />
-                  <span>Placements</span>
-                </NavLink>
-                <NavLink to="/interviews" active={isActive("/interviews")}>
-                  <Video size={18} />
-                  <span>Interviews</span>
-                </NavLink>
-                <NavLink to="/goalsdemo" active={isActive("/goalsdemo")}>
-                  <Users size={18} />
-                  <span>Goal Tracker</span>
-                </NavLink>
-                <NavLink to="/resume-demo" active={isActive("/resume-demo")}>
-                  <FileText size={18} />
-                  <span>Resume Demo</span>
-                </NavLink>
-              </>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center gap-3">
-            <button onClick={toggleTheme} className="p-2 rounded-full" aria-label="Toggle Theme">
-              {theme === "dracula" ? <Moon size={20} /> : <Sun size={20} className="text-amber-600" />}
+          {authUser ? <div className="relative" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false);
+          }}>
+            <button id="account-trigger" type="button" aria-label="Account menu" aria-expanded={accountOpen}
+              aria-controls="account-links" className="flex items-center gap-2"
+              onClick={() => { setMobileOpen(false); setAccountOpen(!accountOpen); }}>
+              <img src={authUser.profilePic || "/avatar.png"} alt="" className="h-9 w-9 rounded-full border-2 border-primary object-cover" />
+              <span className="hidden max-w-28 truncate text-sm xl:block">{authUser.fullName}</span>
             </button>
-
-            {/* Auth buttons or user dropdown */}
-            {!authUser ? (
-              <>
-                <Link to="/login" className="hidden md:flex items-center gap-2 px-4 py-2 text-primary hover:text-primary/90">
-                  <LogIn size={18} />
-                  <span>Log In</span>
-                </Link>
-                <Link to="/signup" className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90">
-                  <UserPlus size={18} />
-                  <span className="hidden md:inline">Sign Up</span>
-                </Link>
-              </>
-            ) : (
-              <div className="relative" onMouseEnter={() => setIsDropdownVisible(true)} onMouseLeave={() => setIsDropdownVisible(false)}>
-                <button className="flex items-center gap-2">
-                  <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-primary">
-                    <img src={authUser.profilePic || "/avatar.png"} alt="Profile" className="w-full h-full object-cover" />
-                  </div>
-                  <div className="hidden md:block text-left">
-                    <p className="font-medium line-clamp-1">{authUser.fullName || "User"}</p>
-                    <p className="text-xs text-muted-foreground">{authUser.email || "user@example.com"}</p>
-                  </div>
-                </button>
-
-                {isDropdownVisible && (
-                  <>
-                    {/* Invisible hover bridge. The menu below is offset by mt-2 (8px),
-                        so the pointer must cross an 8px band that is inside the trigger
-                        wrapper's hover area, otherwise onMouseLeave fires and unmounts
-                        the menu before a click on "My Profile"/"Settings" registers. */}
-                    <div className="absolute right-0 top-full h-2 w-56" aria-hidden="true" />
-                    <div className="absolute right-0 mt-2 w-56 rounded-lg shadow-lg border z-50 bg-base-100">
-                    <div className="px-4 py-3 border-b">
-                      <p className="text-sm font-medium">{authUser.fullName || "User"}</p>
-                      <p className="text-xs text-muted-foreground truncate">{authUser.email || "user@example.com"}</p>
-                    </div>
-                    <UserMenuItem to="/profile" icon={<User size={16} />} text="My Profile" />
-                    <UserMenuItem to="/settings" icon={<Settings size={16} />} text="Settings" />
-                    <div className="border-t my-1"></div>
-                    <button onClick={handleLogout} className="w-full text-left">
-                      <UserMenuItem to="#" icon={<LogOut size={16} />} text="Log Out" />
-                    </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Hamburger for mobile */}
-            <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="md:hidden p-2 rounded-md hover:bg-muted/80">
-              <div className="w-6 flex flex-col gap-1.5">
-                <span className={`block h-0.5 w-full bg-current transform transition-all duration-300 ${isMenuOpen ? "rotate-45 translate-y-2" : ""}`} />
-                <span className={`block h-0.5 w-full bg-current transition-opacity duration-300 ${isMenuOpen ? "opacity-0" : "opacity-100"}`} />
-                <span className={`block h-0.5 w-full bg-current transform transition-all duration-300 ${isMenuOpen ? "-rotate-45 -translate-y-2" : ""}`} />
-              </div>
-            </button>
-          </div>
+            {accountOpen && <div id="account-links" className="absolute right-0 mt-2 flex w-56 flex-col rounded-lg border bg-base-100 p-2 shadow-lg">
+              <p className="truncate px-3 py-2 text-sm">{authUser.email}</p>
+              {accountLinks()}
+            </div>}
+          </div> : <div className="hidden items-center gap-3 lg:flex">
+            <Link to="/login" className="link">Log In</Link>
+            <Link to="/signup" className="rounded-full bg-primary px-4 py-2 text-primary-content">Sign Up</Link>
+          </div>}
+          <button id="mobile-menu-trigger" type="button" aria-label="Navigation menu" aria-expanded={mobileOpen}
+            aria-controls="mobile-links" className="rounded-md p-2 lg:hidden"
+            onClick={() => { setAccountOpen(false); setMobileOpen(!mobileOpen); }}>
+            {mobileOpen ? <X /> : <Menu />}
+          </button>
         </div>
-      </nav>
-
-      {/* Mobile Menu */}
-      {isMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={() => setIsMenuOpen(false)}>
-          <div className="fixed top-0 right-0 w-64 h-full bg-base-100 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="p-4 border-b flex justify-between">
-              <span className="font-bold text-lg">Menu</span>
-              <button onClick={() => setIsMenuOpen(false)}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="py-2">
-              {!authUser && (
-                <div className="p-4 flex flex-col gap-3">
-                  <Link to="/login" onClick={() => setIsMenuOpen(false)} className="flex items-center justify-center gap-2 px-4 py-2 border text-primary rounded-md">
-                    <LogIn size={18} />
-                    Log In
-                  </Link>
-                  <Link to="/signup" onClick={() => setIsMenuOpen(false)} className="flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md">
-                    <UserPlus size={18} />
-                    Sign Up
-                  </Link>
-                </div>
-              )}
-
-              <MobileMenuItem to="/" text="Home" icon={<Home size={18} />} isActive={isActive("/")} onClick={() => setIsMenuOpen(false)} />
-              {!authUser && (
-                <>
-                  <MobileMenuItem to="/placements" text="Placements" icon={<Briefcase size={18} />} isActive={isActive("/placements")} onClick={() => setIsMenuOpen(false)} />
-                  <MobileMenuItem to="/interviews" text="Interviews" icon={<Video size={18} />} isActive={isActive("/interviews")} onClick={() => setIsMenuOpen(false)} />
-                  <MobileMenuItem to="/goalsdemo" text="Goal Tracker" icon={<Users size={18} />} isActive={isActive("/goalsdemo")} onClick={() => setIsMenuOpen(false)} />
-                  <MobileMenuItem to="/resume-demo" text="Resume Demo" icon={<FileText size={18} />} isActive={isActive("/resume-demo")} onClick={() => setIsMenuOpen(false)} />
-                </>
-              )}
-
-              {authUser && (
-                <>
-                  <div className="border-t my-2" />
-                  <MobileMenuItem to="/profile" text="My Profile" icon={<User size={18} />} isActive={isActive("/profile")} onClick={() => setIsMenuOpen(false)} />
-                  <MobileMenuItem to="/settings" text="Settings" icon={<Settings size={18} />} isActive={isActive("/settings")} onClick={() => setIsMenuOpen(false)} />
-                  <button onClick={() => { handleLogout(); setIsMenuOpen(false); }} className="w-full text-left">
-                    <MobileMenuItem to="#" text="Log Out" icon={<LogOut size={18} />} />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-};
-
-const NavLink = ({ to, active, children }) => (
-  <Link to={to} className={`flex items-center gap-2 px-3 py-2 rounded-full transition-colors ${
-    active ? "bg-primary text-primary-foreground font-medium" : "hover:bg-muted/80"
-  }`}>
-    {children}
-  </Link>
-);
-
-const UserMenuItem = ({ to, icon, text }) => (
-  <Link to={to} className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-muted/80">
-    {icon}
-    <span>{text}</span>
-  </Link>
-);
-
-const MobileMenuItem = ({ to, icon, text, isActive, onClick }) => (
-  <Link to={to} onClick={onClick} className={`flex items-center justify-between px-4 py-3 mx-2 rounded-lg ${
-    isActive ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/80"
-  }`}>
-    <div className="flex items-center gap-3">{icon}<span>{text}</span></div>
-    <ChevronRight size={16} className={isActive ? "text-primary" : "text-muted-foreground"} />
-  </Link>
-);
-
-export default Navbar;
+      </div>
+    </nav>
+    {mobileOpen && <nav id="mobile-links" aria-label="Mobile navigation" onKeyDown={closeOnEscape}
+      className="fixed bottom-0 right-0 top-[70px] z-40 w-64 space-y-1 overflow-y-auto bg-base-100 p-4 shadow-xl lg:hidden">
+      {renderLinks()}
+      <div className="mt-2 flex flex-col border-t pt-2">
+        {authUser ? accountLinks() : <>
+          <Link className="px-3 py-2" to="/login" onClick={closeMenus}>Log In</Link>
+          <Link className="px-3 py-2" to="/signup" onClick={closeMenus}>Sign Up</Link>
+        </>}
+      </div>
+    </nav>}
+  </>;
+}

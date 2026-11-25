@@ -1,3 +1,4 @@
+import PropTypes from "prop-types";
 const ExperienceItem = ({ exp, accent }) => (
   <div className="mb-4">
     <div className="flex justify-between items-start mb-1">
@@ -8,5 +9,7 @@ const ExperienceItem = ({ exp, accent }) => (
     <p className="text-sm leading-relaxed">{exp.description}</p>
   </div>
 );
+
+ExperienceItem.propTypes = { exp: PropTypes.shape({ title: PropTypes.string, duration: PropTypes.string, company: PropTypes.string, description: PropTypes.string }).isRequired, accent: PropTypes.string.isRequired };
 
 export default ExperienceItem;

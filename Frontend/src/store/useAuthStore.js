@@ -1,73 +1,104 @@
 import { create } from "zustand";
-import { axiosInstance } from "../lib/axios.js";
+import { axiosInstance, requestError } from "../lib/axios.js";
+import { socket } from "../lib/socket.js";
+import useGoalsStore from "./useGoalsStore.js";
+import useCommunityStore from "./useCommunityStore.js";
+
+function clearPrivateState() {
+  socket.disconnect();
+  useGoalsStore.getState().reset();
+  useCommunityStore.getState().reset();
+}
 import toast from "react-hot-toast";
 
-export const useAuthStore = create((set, get) => ({
-  authUser: null,
-  isSigningUp: false,
-  isLoggingIn: false,
-  isUpdatingProfile: false,
-  isCheckingAuth: true,
+let authCheck;
 
-  checkAuth: async () => {
+export const useAuthStore = create((set, get) => {
+  async function submit(endpoint, pending, data, message) {
+    if (get()[pending]) return false;
+    set({ [pending]: true });
     try {
-      const res = await axiosInstance.get("/auth/check");
-      set({ authUser: res.data });
+      const res = await axiosInstance.post(endpoint, data);
+      set({ authUser: res.data, sessionError: null, sessionExpired: false });
+      toast.success(message);
+      return true;
     } catch (error) {
-      console.log("Error in checkAuth:", error);
-      set({ authUser: null });
+      toast.error(requestError(error, "Could not sign in"));
+      return false;
     } finally {
-      set({ isCheckingAuth: false });
+      set({ [pending]: false });
     }
-  },
+  }
 
-  signup: async (data) => {
-    set({ isSigningUp: true });
-    try {
-      const res = await axiosInstance.post("/auth/signup", data);
-      set({ authUser: res.data });
-      toast.success("Account created successfully");
-    } catch (error) {
-      toast.error(error.response.data.message);
-    } finally {
-      set({ isSigningUp: false });
-    }
-  },
+  return {
+    authUser: null,
+    sessionError: null,
+    sessionExpired: false,
+    isSigningUp: false,
+    isLoggingIn: false,
+    isLoggingOut: false,
+    isUpdatingProfile: false,
+    isCheckingAuth: true,
 
-  login: async (data) => {
-    set({ isLoggingIn: true });
-    try {
-      const res = await axiosInstance.post("/auth/login", data);
-      set({ authUser: res.data });
-      toast.success("Logged in Successfully.!");
-    } catch (error) {
-      toast.error(error.response.data.message);
-    } finally {
-      set({ isLoggingIn: false });
-    }
-  },
+    checkAuth: () => {
+      if (authCheck) return authCheck;
+      set({ isCheckingAuth: true, sessionError: null });
+      authCheck = axiosInstance.get("/auth/check").then(({ data }) => {
+        set({ authUser: data, sessionExpired: false });
+      }).catch((error) => {
+        set(error.response?.status === 401
+          ? { authUser: null }
+          : { sessionError: requestError(error, "Account service is unavailable") });
+      }).finally(() => {
+        set({ isCheckingAuth: false });
+        authCheck = undefined;
+      });
+      return authCheck;
+    },
 
-  logout: async () => {
-    try {
-      await axiosInstance.post("/auth/logout");
-      set({ authUser: null });
-      toast.success("Logged Out Successfully.!");
-    } catch (error) {
-      toast.error(error.response.data.message);
-    }
-  },
+    signup: (data) => submit("/auth/signup", "isSigningUp", data, "Account created"),
+    login: (data) => submit("/auth/login", "isLoggingIn", data, "Signed in"),
 
-  updateProfile: async (data) => {
-    set({ isUpdatingProfile: true });
-    try {
-      const res = await axiosInstance.put("/auth/update-profile", data);
-      set({ authUser: res.data });
-      toast.success("Profile updated successfully");
-    } catch (error) {
-      console.log("error in update profile:", error);
-      toast.error(error.response.data.message);
-    } finally {
-      set({ isUpdatingProfile: false });
-    }
-  },
-}));
+    logout: async () => {
+      if (get().isLoggingOut) return false;
+      set({ isLoggingOut: true });
+      try {
+        await axiosInstance.post("/auth/logout");
+        clearPrivateState();
+        set({ authUser: null, sessionError: null, sessionExpired: false });
+        toast.success("Signed out");
+        return true;
+      } catch (error) {
+        toast.error(requestError(error, "Could not sign out"));
+        return false;
+      } finally {
+        set({ isLoggingOut: false });
+      }
+    },
+
+    updateProfile: async (data) => {
+      set({ isUpdatingProfile: true });
+      try {
+        const res = await axiosInstance.put("/auth/update-profile", data);
+        set({ authUser: res.data });
+        toast.success("Profile photo updated");
+        return true;
+      } catch (error) {
+        toast.error(requestError(error, "Could not update the profile photo"));
+        return false;
+      } finally {
+        set({ isUpdatingProfile: false });
+      }
+    },
+  };
+});
+
+axiosInstance.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && error.config?.url !== "/auth/check" &&
+      useAuthStore.getState().authUser) {
+    clearPrivateState();
+    useAuthStore.setState({ authUser: null, sessionExpired: true, sessionError: null });
+    toast.error("Your session expired. Sign in again.");
+  }
+  return Promise.reject(error);
+});

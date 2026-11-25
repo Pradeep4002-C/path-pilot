@@ -1,3 +1,4 @@
+import PropTypes from "prop-types";
 const ResumeSection = ({ title, children, selectedThemeColors }) => {
   const borderColor = selectedThemeColors.colors.split(' ').find(c => c.startsWith('border-')) || 'border-gray-300';
 
@@ -10,5 +11,7 @@ const ResumeSection = ({ title, children, selectedThemeColors }) => {
     </div>
   );
 };
+
+ResumeSection.propTypes = { selectedThemeColors: PropTypes.shape({ colors: PropTypes.string }).isRequired, title: PropTypes.string, children: PropTypes.node };
 
 export default ResumeSection;

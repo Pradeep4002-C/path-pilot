@@ -1,0 +1,54 @@
+export const emptyResume = () => ({
+  personalInfo: { name: "", email: "", phone: "", location: "", linkedin: "", portfolio: "" },
+  summary: "", experience: [], education: [], skills: [], projects: [],
+});
+
+const draftKey = (userId) => `pathpilot:resume:v1:${userId}`;
+const text = (value) => typeof value === "string" ? value : "";
+const pick = (source, keys) => Object.fromEntries(keys.map((key) => [key, text(source?.[key])]));
+const entries = (value, keys) => Array.isArray(value) ? value.map((entry) => pick(entry, keys)) : [];
+
+export function readResumeDraft(storage, userId) {
+  if (!userId) return null;
+  const saved = JSON.parse(storage.getItem(draftKey(userId)) ?? "null");
+  if (!saved?.data || saved.owner !== userId) return null;
+  const { data } = saved;
+  return {
+    data: {
+      personalInfo: pick(data.personalInfo, Object.keys(emptyResume().personalInfo)),
+      summary: text(data.summary),
+      experience: entries(data.experience, ["title", "company", "duration", "description"]),
+      education: entries(data.education, ["degree", "institution", "year", "gpa"]),
+      projects: entries(data.projects, ["name", "description", "technologies", "link"]),
+      skills: Array.isArray(data.skills) ? data.skills.filter((skill) => typeof skill === "string") : [],
+    },
+    font: text(saved.font),
+    theme: text(saved.theme),
+    template: text(saved.template),
+  };
+}
+
+export function writeResumeDraft(storage, userId, draft) {
+  if (!userId) throw new Error("An account is required");
+  storage.setItem(draftKey(userId), JSON.stringify({ ...draft, owner: userId }));
+}
+
+export function safeProjectLink(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+export function summaryTemplates(data) {
+  const skills = data.skills.map((skill) => skill.trim()).filter(Boolean).slice(0, 5);
+  const titles = data.experience.map(({ title }) => title.trim()).filter(Boolean);
+  const degrees = data.education.map(({ degree }) => degree.trim()).filter(Boolean);
+  return [
+    skills.length ? `Skills: ${skills.join(", ")}.` : "",
+    titles.length ? `Experience: ${titles.join(", ")}.` : "",
+    degrees.length ? `Education: ${degrees.join(", ")}.` : "",
+  ].filter(Boolean);
+}

@@ -1,13 +1,11 @@
-import React from 'react';
+import PropTypes from 'prop-types';
 import { 
   FileText, 
   Video, 
   Users, 
   Calendar, 
-  Trophy,
   Target,
   BarChart,
-  Clock,
   Briefcase,
   Building,
   GraduationCap,
@@ -20,12 +18,12 @@ const features = [
   {
     Icon: FileText,
     title: "Smart Resume Shortlisting",
-    description: "AI-powered resume analysis to match you with the perfect placement opportunities"
+    description: "Use the resume builder to present your skills, education and projects"
   },
   {
     Icon: Video,
     title: "P2P Video Interviews",
-    description: "Seamless video calling platform for remote interviews with potential employers"
+    description: "Start one-to-one video calls for peer practice"
   },
   {
     Icon: Target,
@@ -34,7 +32,7 @@ const features = [
   },
   {
     Icon: Calendar,
-    title: "Interview Prep Scheduler",
+    title: "Interview Preparation",
     description: "Structured preparation timelines to help you ace every interview"
   },
   {
@@ -69,17 +67,16 @@ const FeatureCard = ({ Icon, title, description }) => (
   </Card>
 );
 
-const Button = ({ variant = 'primary', children, ...props }) => (
-  <button
+const Button = ({ variant = 'primary', children, to }) => (
+  <Link to={to}
     className={`px-8 py-3 rounded-full text-lg font-semibold transition-all duration-300 transform hover:scale-105 ${
       variant === 'primary'
         ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
         : 'border border-primary text-primary hover:bg-primary hover:text-primary-foreground'
     }`}
-    {...props}
   >
     {children}
-  </button>
+  </Link>
 );
 
 const TestimonialCard = ({ name, role, content }) => (
@@ -99,23 +96,17 @@ const TestimonialCard = ({ name, role, content }) => (
   </Card>
 );
 
-const StatCard = ({ number, label }) => (
-  <div className="text-center p-6 bg-base-200/30 rounded-lg">
-    <p className="text-4xl font-bold text-primary mb-2">{number}</p>
-    <p className="text-base-content/70">{label}</p>
-  </div>
-);
-
 const LandingPage = () => {
   return (
     <div className="min-h-screen">
       {/* Hero Section with Background Video/Image Option */}
       <div className="relative min-h-screen flex items-center justify-center overflow-hidden">
         {/* Background Video Option - Can be replaced with an image */}
-        <div className="absolute inset-0 z-0">
+        <div className="absolute inset-0 z-0 bg-slate-900">
           {/* Video background - uncomment and adjust src as needed */}
           <video 
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover motion-reduce:hidden"
+            aria-hidden="true"
             autoPlay
             muted
             loop
@@ -123,17 +114,7 @@ const LandingPage = () => {
             src="/854213-hd_1280_720_24fps.mp4"
           />
           
-          {/* Image background - default option */}
-          <div 
-            className="w-full h-full bg-cover bg-center"
-            style={{
-              backgroundImage: "url('/api/placeholder/1920/1080')",
-              // Replace with actual background image
-              // backgroundImage: "url('/path-to-your-image.jpg')",
-              backgroundColor: "rgba(0,0,0,0.5)",
-              backgroundBlendMode: "overlay"
-            }}
-          />
+          <div aria-hidden="true" className="absolute inset-0 bg-slate-950/65" />
         </div>
         
         {/* Content */}
@@ -148,11 +129,11 @@ const LandingPage = () => {
             </span>
           </h1>
           <p className="text-xl text-white/80 mb-8">
-            Your AI-powered companion for the entire placement journey - from resume to interview success
+            Plan goals, build a resume and practice with peers
           </p>
           <div className="space-x-4">
-            <Link to='/signup'><Button>Get Started Free</Button></Link>
-            <Button variant="secondary">Watch Demo</Button>
+            <Button to="/signup">Get Started Free</Button>
+            <Button to="/resume-demo" variant="secondary">Explore Resume Demo</Button>
           </div>
         </div>
 
@@ -176,7 +157,7 @@ const LandingPage = () => {
                 <FileText className="w-8 h-8 text-primary" />
               </div>
               <h3 className="text-xl font-semibold mb-2">Optimize Your Resume</h3>
-              <p className="text-base-content/70">Get AI-powered suggestions to make your resume stand out to recruiters</p>
+              <p className="text-base-content/70">Create a document with your own facts and a printable layout</p>
             </div>
             <div className="flex flex-col items-center text-center">
               <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center mb-4">
@@ -190,7 +171,7 @@ const LandingPage = () => {
                 <Building className="w-8 h-8 text-primary" />
               </div>
               <h3 className="text-xl font-semibold mb-2">Land Your Dream Role</h3>
-              <p className="text-base-content/70">Connect with employers through our seamless video interview platform</p>
+              <p className="text-base-content/70">Practice with peers using one-to-one video calls</p>
             </div>
           </div>
         </div>
@@ -210,23 +191,11 @@ const LandingPage = () => {
         </div>
       </div>
 
-      {/* Stats Section */}
-      <div className="py-20 bg-gradient-to-r from-primary/10 to-primary/5">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <StatCard number="90%" label="Placement Success Rate" />
-            <StatCard number="5000+" label="Students Placed" />
-            <StatCard number="1000+" label="Partner Companies" />
-            <StatCard number="24/7" label="Support & Guidance" />
-          </div>
-        </div>
-      </div>
-
       {/* Testimonials Section */}
       <div className="py-20">
         <div className="max-w-7xl mx-auto px-4">
           <h2 className="text-4xl font-bold text-center mb-16">
-            Success Stories
+            Example Stories
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <TestimonialCard
@@ -252,7 +221,7 @@ const LandingPage = () => {
       <div className="py-20 bg-base-200/30">
         <div className="max-w-7xl mx-auto px-4">
           <h2 className="text-4xl font-bold text-center mb-16">
-            Our Partner Companies
+            Illustrative employer section
           </h2>
           <div className="flex flex-wrap justify-center gap-8">
             {/* Replace with actual company logos */}
@@ -270,12 +239,11 @@ const LandingPage = () => {
         <div className="max-w-4xl mx-auto text-center px-4">
           <h2 className="text-4xl font-bold mb-8">Begin Your Placement Journey</h2>
           <p className="text-xl text-base-content/70 mb-8">
-            Join thousands of students who have secured their dream placements with
-            PathPilot's intelligent placement platform.
+            Create an account to save goals, join discussions and prepare your resume.
           </p>
           <div className="space-x-4">
-            <Link to='/signup'><Button>Create Free Account</Button></Link>
-            <Button variant="secondary">Schedule Demo</Button>
+            <Button to="/signup">Create Free Account</Button>
+            <Button to="/goalsdemo" variant="secondary">Explore Goal Tracker</Button>
           </div>
         </div>
       </div>
@@ -286,33 +254,33 @@ const LandingPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div>
               <h3 className="font-bold text-lg mb-4">PathPilot</h3>
-              <p className="text-base-content/70">Your AI-powered companion for the entire placement journey</p>
+              <p className="text-base-content/70">Tools for preparing for placements</p>
             </div>
             <div>
               <h3 className="font-bold text-lg mb-4">Features</h3>
               <ul className="space-y-2">
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Resume Shortlisting</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">P2P Video Interviews</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Goal Setting</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Progress Tracking</a></li>
+                <li><Link to="/resume-demo" className="text-base-content/70 hover:text-primary">Resume Demo</Link></li>
+                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Preparation</Link></li>
+                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Goal Tracker</Link></li>
+                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Sample Progress</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="font-bold text-lg mb-4">Resources</h3>
               <ul className="space-y-2">
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Blog</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Success Stories</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Guides</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">FAQ</a></li>
+                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Guide</Link></li>
+                <li><Link to="/placements" className="text-base-content/70 hover:text-primary">Placement Examples</Link></li>
+                <li><Link to="/resume-demo" className="text-base-content/70 hover:text-primary">Resume Guide</Link></li>
+                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Goal Examples</Link></li>
               </ul>
             </div>
             <div>
               <h3 className="font-bold text-lg mb-4">Connect</h3>
               <ul className="space-y-2">
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Contact Us</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Support</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Careers</a></li>
-                <li><a href="#" className="text-base-content/70 hover:text-primary">Partner With Us</a></li>
+                <li><Link to="/login" className="text-base-content/70 hover:text-primary">Log In</Link></li>
+                <li><Link to="/signup" className="text-base-content/70 hover:text-primary">Create Account</Link></li>
+                <li><Link to="/placements" className="text-base-content/70 hover:text-primary">Placement Demo</Link></li>
+                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Demo</Link></li>
               </ul>
             </div>
           </div>
@@ -324,5 +292,9 @@ const LandingPage = () => {
     </div>
   );
 };
+
+FeatureCard.propTypes = { Icon: PropTypes.elementType.isRequired, title: PropTypes.string.isRequired, description: PropTypes.string.isRequired };
+Button.propTypes = { variant: PropTypes.string, children: PropTypes.node, to: PropTypes.string.isRequired };
+TestimonialCard.propTypes = { name: PropTypes.string, role: PropTypes.string, content: PropTypes.string };
 
 export default LandingPage;

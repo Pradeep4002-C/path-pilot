@@ -1,33 +1,22 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   PieChart,
-  LineChart,
-  Line,
   Pie,
   Cell,
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   Area,
   AreaChart,
-  RadialBarChart,
-  RadialBar,
 } from "recharts";
 import {
   Plus,
   X,
-  CheckCircle2,
-  Circle,
-  Medal,
-  Bell,
   Calendar,
   Flag,
   CheckCheck,
-  Briefcase,
   TrendingUp,
-  BookOpen,
   Target,
   BarChart2,
   Users,
@@ -39,19 +28,14 @@ import {
   Sparkles,
   Rocket,
   Crown,
-  Gift,
   Layers,
   Clock,
-  TrendingDown,
   Activity,
   Edit,
-  Archive,
-  Play,
-  Pause,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../Components/card";
 import useGoalsStore from "../store/useGoalsStore";
-import { Toaster } from "react-hot-toast";
+import { formatTargetDate, goalCounts, progressPercent } from "../lib/goalMetrics.js";
 
 const Goals = () => {
   const {
@@ -63,7 +47,7 @@ const Goals = () => {
     updateGoal,
     deleteGoal,
     updateGoalProgress,
-    getCompletionStats,
+    saving,
   } = useGoalsStore();
 
   const [newGoal, setNewGoal] = useState("");
@@ -73,25 +57,18 @@ const Goals = () => {
   const [progressTarget, setProgressTarget] = useState("");
   const [progressUnit, setProgressUnit] = useState("hours");
   const [showConfetti, setShowConfetti] = useState(false);
-  const [achievements, setAchievements] = useState([]);
-  const [streak, setStreak] = useState(0);
-  const [totalPoints, setTotalPoints] = useState(0);
-  const [level, setLevel] = useState(1);
+  const [editingId, setEditingId] = useState(null);
   const [hoveredGoal, setHoveredGoal] = useState(null);
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const [selectedView, setSelectedView] = useState("grid"); // grid or list
 
   useEffect(() => {
     fetchGoals();
   }, [fetchGoals]);
 
-  // Calculate gamification stats
-  useEffect(() => {
-    const completedCount = goals.filter((g) => g.status === "Completed").length;
-    setTotalPoints(completedCount * 100 + goals.length * 10);
-    setLevel(Math.floor(completedCount / 5) + 1);
-    setStreak(Math.floor(Math.random() * 15) + 1); // Mock streak
-  }, [goals]);
+  const { totalGoals, completedGoals, completionRate } = goalCounts(goals);
+  const totalPoints = completedGoals * 100 + goals.length * 10;
+  const level = Math.floor(completedGoals / 5) + 1;
+  const archivedCount = goals.filter((goal) => goal.status === "Archived").length;
 
   const categories = [
     {
@@ -128,7 +105,6 @@ const Goals = () => {
 
   const statuses = ["Not Started", "In Progress", "Completed", "Archived"];
 
-  const { totalGoals, completedGoals, completionRate } = getCompletionStats();
 
   const getCategoryData = (category) =>
     categories.find((c) => c.name === category) || categories[0];
@@ -137,12 +113,14 @@ const Goals = () => {
     { name: "Completed", value: completedGoals },
     { name: "In Progress", value: goals.filter((g) => g.status === "In Progress").length },
     { name: "Not Started", value: goals.filter((g) => g.status === "Not Started").length },
+    { name: "Archived", value: archivedCount },
   ];
 
   const COLORS = {
     Completed: "#10b981",
     "In Progress": "#3b82f6",
     "Not Started": "#9ca3af",
+    Archived: "#64748b",
     High: "#ef4444",
     Medium: "#f59e0b",
     Low: "#10b981",
@@ -150,27 +128,28 @@ const Goals = () => {
 
   const progressData = goals.map((goal) => ({
     name: goal.text.substring(0, 15) + "...",
-    progress: (goal.progress.current / goal.progress.target) * 100,
+    progress: progressPercent(goal.progress),
     target: 100,
   }));
 
   const handleAddGoal = async (e) => {
     e.preventDefault();
-    if (!newGoal.trim() || !progressTarget) return;
+    if (saving || !newGoal.trim() || !(Number(progressTarget) > 0)) return;
 
     try {
-      await addGoal({
+      const fields = {
         text: newGoal,
         category: selectedCategory,
         priority: selectedPriority,
-        status: "Not Started",
         progress: {
-          current: 0,
           target: Number(progressTarget),
           unit: progressUnit,
         },
-        targetDate: targetDate ? new Date(targetDate) : null,
-      });
+        targetDate: targetDate || null,
+      };
+      const result = editingId ? await updateGoal(editingId, fields) : await addGoal(fields);
+      if (!result) return;
+      setEditingId(null);
 
       setNewGoal("");
       setProgressTarget("");
@@ -181,15 +160,24 @@ const Goals = () => {
     }
   };
 
+  const beginEdit = (goal) => {
+    setEditingId(goal._id);
+    setNewGoal(goal.text);
+    setSelectedCategory(goal.category);
+    setSelectedPriority(goal.priority);
+    setProgressTarget(String(goal.progress.target));
+    setProgressUnit(goal.progress.unit);
+    setTargetDate(goal.targetDate?.slice(0, 10) ?? "");
+    document.getElementById("goal-description")?.focus();
+  };
+
   const handleUpdateProgress = async (id, newProgress) => {
     try {
-      const goal = goals.find((g) => g._id === id);
-      await updateGoalProgress(id, {
-        current: Math.min(Number(newProgress), goal.progress.target),
-      });
+      if (newProgress === "") return;
+      const result = await updateGoalProgress(id, { current: Number(newProgress) });
 
       // Check if goal is completed
-      if (Number(newProgress) >= goal.progress.target) {
+      if (result?.completed) {
         setShowConfetti(true);
         setTimeout(() => setShowConfetti(false), 3000);
       }
@@ -200,8 +188,8 @@ const Goals = () => {
 
   const handleUpdateStatus = async (id, newStatus) => {
     try {
-      await updateGoal(id, { status: newStatus });
-      if (newStatus === "Completed") {
+      const updated = await updateGoal(id, { status: newStatus });
+      if (updated?.status === "Completed") {
         setShowConfetti(true);
         setTimeout(() => setShowConfetti(false), 3000);
       }
@@ -224,12 +212,9 @@ const Goals = () => {
     <div
       data-theme="lemonade"
       className={`min-h-screen relative overflow-hidden transition-colors duration-500 ${
-        isDarkMode
-          ? "bg-gray-900"
-          : "bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50"
+        "bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50"
       }`}
     >
-      <Toaster position="top-center" />
 
       {/* Animated Background Elements */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
@@ -285,7 +270,7 @@ const Goals = () => {
             </span>
           </h1>
           <p className="text-xl text-gray-600 mb-8 max-w-3xl mx-auto">
-            🚀 Level up your career with gamified goal tracking • Earn achievements • Build your streak
+            🚀 Level up your career with gamified goal tracking • Track real progress and completed goals
           </p>
 
           {/* Gamification Stats Bar */}
@@ -327,9 +312,9 @@ const Goals = () => {
                   <Flame className="w-6 h-6 text-orange-600 animate-bounce" />
                   <div>
                     <div className="text-2xl font-black text-orange-600">
-                      {streak} Days
+                      {archivedCount}
                     </div>
-                    <div className="text-xs text-gray-600">Streak</div>
+                    <div className="text-xs text-gray-600">Archived</div>
                   </div>
                 </div>
               </div>
@@ -395,7 +380,8 @@ const Goals = () => {
           <div className="bg-red-50 border-l-4 border-red-500 rounded-2xl p-6 mb-8 shadow-xl animate-slideDown">
             <div className="flex items-center">
               <X className="w-6 h-6 text-red-500 mr-3" />
-              <span className="text-red-800 font-semibold">{error}</span>
+              <span role="alert" className="text-red-800 font-semibold">{error}</span>
+              <button type="button" className="btn btn-sm ml-auto" onClick={fetchGoals}>Refresh goals</button>
             </div>
           </div>
         )}
@@ -477,7 +463,7 @@ const Goals = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={200}>
+                {goals.length ? <ResponsiveContainer width="100%" height={200}>
                   <PieChart>
                     <Pie
                       data={pieData}
@@ -500,7 +486,7 @@ const Goals = () => {
                     </Pie>
                     <Tooltip />
                   </PieChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer> : <p className="text-sm text-gray-600">No goal distribution to display yet.</p>}
               </CardContent>
             </Card>
           </div>
@@ -514,11 +500,11 @@ const Goals = () => {
               <CardHeader>
                 <CardTitle className="flex items-center text-2xl font-bold">
                   <BarChart2 className="w-7 h-7 mr-3 text-orange-600" />
-                  Progress Analytics
+                  Progress by Goal
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
+                {progressData.length ? <ResponsiveContainer width="100%" height={300}>
                   <AreaChart data={progressData}>
                     <defs>
                       <linearGradient id="colorProgress" x1="0" y1="0" x2="0" y2="1">
@@ -540,7 +526,7 @@ const Goals = () => {
                       animationDuration={1000}
                     />
                   </AreaChart>
-                </ResponsiveContainer>
+                </ResponsiveContainer> : <p className="text-sm text-gray-600">Create a goal to see progress here.</p>}
               </CardContent>
             </Card>
           </div>
@@ -567,11 +553,12 @@ const Goals = () => {
                       </label>
                       <input
                         type="text"
+                        id="goal-description" aria-label="Goal description" required maxLength={500}
                         placeholder="E.g., Master React Hooks in 30 days"
                         className="w-full px-5 py-4 border-2 border-gray-300 rounded-2xl focus:ring-4 focus:ring-blue-500/50 focus:border-blue-500 transition-all bg-white/50 backdrop-blur-sm font-medium placeholder-gray-400 hover:border-blue-400"
                         value={newGoal}
                         onChange={(e) => setNewGoal(e.target.value)}
-                        disabled={isLoading}
+                        disabled={isLoading || saving}
                       />
                     </div>
 
@@ -643,19 +630,19 @@ const Goals = () => {
                       <div className="flex gap-2">
                         <input
                           type="number"
-                          placeholder="100"
+                          aria-label="Progress target" step="any" min="0.000001" required placeholder="100"
                           className="w-1/2 px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-4 focus:ring-green-500/50 focus:border-green-500 transition-all bg-white/50 font-semibold"
                           value={progressTarget}
                           onChange={(e) => setProgressTarget(e.target.value)}
-                          disabled={isLoading}
+                          disabled={isLoading || saving}
                         />
                         <input
                           type="text"
-                          placeholder="hours"
+                          aria-label="Progress unit" required maxLength={40} placeholder="hours"
                           className="w-1/2 px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-4 focus:ring-green-500/50 focus:border-green-500 transition-all bg-white/50 font-semibold"
                           value={progressUnit}
                           onChange={(e) => setProgressUnit(e.target.value)}
-                          disabled={isLoading}
+                          disabled={isLoading || saving}
                         />
                       </div>
                     </div>
@@ -666,11 +653,11 @@ const Goals = () => {
                         Target Date
                       </label>
                       <input
-                        type="date"
+                        type="date" aria-label="Target date"
                         className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-4 focus:ring-blue-500/50 focus:border-blue-500 transition-all bg-white/50 font-semibold"
                         value={targetDate}
                         onChange={(e) => setTargetDate(e.target.value)}
-                        disabled={isLoading}
+                        disabled={isLoading || saving}
                       />
                     </div>
                   </div>
@@ -678,21 +665,22 @@ const Goals = () => {
                   <button
                     type="submit"
                     className="w-full py-5 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 text-white rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl transition-all transform hover:scale-105 disabled:opacity-50 flex items-center justify-center gap-3 group"
-                    disabled={isLoading}
+                    disabled={isLoading || saving}
                   >
-                    {isLoading ? (
+                    {saving ? (
                       <>
                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-white"></div>
-                        Creating...
+                        Saving…
                       </>
                     ) : (
                       <>
                         <Plus className="w-6 h-6 group-hover:rotate-90 transition-transform" />
-                        Create Goal & Earn 10 Points
+                        {editingId ? "Save Goal Changes" : "Create Goal & Earn 10 Points"}
                         <Zap className="w-6 h-6 text-yellow-300 animate-pulse" />
                       </>
                     )}
                   </button>
+                  {editingId && <button type="button" className="btn btn-ghost mt-2" onClick={() => { setEditingId(null); setNewGoal(""); setProgressTarget(""); setTargetDate(""); }}>Cancel edit</button>}
                 </form>
               </CardContent>
             </Card>
@@ -729,7 +717,7 @@ const Goals = () => {
                   </h3>
                   <p className="text-gray-600 text-lg max-w-md mx-auto mb-8">
                     Create your first goal and begin earning points, building
-                    streaks, and leveling up!
+                    and tracking progress.
                   </p>
                   <div className="flex justify-center gap-3">
                     <Award className="w-8 h-8 text-yellow-500 animate-bounce" />
@@ -747,8 +735,7 @@ const Goals = () => {
                 >
                   {goals.map((goal, index) => {
                     const categoryData = getCategoryData(goal.category);
-                    const progressPercent =
-                      (goal.progress.current / goal.progress.target) * 100;
+                    const percent = progressPercent(goal.progress);
                     const Icon = categoryData.icon;
 
                     return (
@@ -810,7 +797,10 @@ const Goals = () => {
                             </div>
 
                             <div className="flex gap-2">
+                              <button type="button" aria-label="Edit goal" title="Edit goal" disabled={saving} onClick={() => beginEdit(goal)}><Edit className="h-5 w-5" /></button>
                               <button
+                                aria-label="Delete goal"
+                                disabled={saving}
                                 onClick={() => handleDeleteGoal(goal._id)}
                                 className="p-2 hover:bg-red-100 text-red-500 rounded-lg transition-all"
                                 title="Delete"
@@ -834,7 +824,7 @@ const Goals = () => {
                             <div className="h-3 bg-gray-200 rounded-full overflow-hidden relative">
                               <div
                                 className={`h-full bg-gradient-to-r ${categoryData.gradient} rounded-full transition-all duration-1000 ease-out relative`}
-                                style={{ width: `${progressPercent}%` }}
+                                style={{ width: `${percent}%` }}
                               >
                                 {hoveredGoal === goal._id && (
                                   <div className="absolute inset-0 bg-white/30 animate-pulse"></div>
@@ -842,27 +832,28 @@ const Goals = () => {
                               </div>
                             </div>
                             <div className="text-xs text-gray-500 mt-1 text-right">
-                              {progressPercent.toFixed(0)}% Complete
+                              {percent.toFixed(0)}% Complete
                             </div>
                           </div>
 
                           {/* Controls */}
                           <div className="flex flex-wrap items-center gap-3">
-                            <div className="flex items-center bg-gray-100 rounded-xl p-2">
+                            <form className="flex items-center bg-gray-100 rounded-xl p-2" onSubmit={(event) => { event.preventDefault(); handleUpdateProgress(goal._id, new FormData(event.currentTarget).get("progress")); }}>
                               <input
                                 type="number"
                                 className="w-20 text-center border-0 bg-transparent font-bold text-gray-900 focus:outline-none"
-                                value={goal.progress.current}
-                                onChange={(e) =>
-                                  handleUpdateProgress(goal._id, e.target.value)
-                                }
+                                key={goal.progress.current}
+                                defaultValue={goal.progress.current}
+                                name="progress" aria-label={`Progress for ${goal.text}`} required step="any" disabled={saving}
                                 min="0"
                                 max={goal.progress.target}
                               />
-                            </div>
+                              <button type="submit" className="btn btn-xs" disabled={saving}>Save progress</button>
+                            </form>
 
                             <select
                               className="px-4 py-2 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 font-semibold text-sm"
+                              aria-label={`Status for ${goal.text}`} disabled={saving}
                               value={goal.status}
                               onChange={(e) =>
                                 handleUpdateStatus(goal._id, e.target.value)
@@ -878,7 +869,7 @@ const Goals = () => {
                             {goal.targetDate && (
                               <div className="flex items-center gap-2 text-sm text-gray-600 bg-gray-100 px-3 py-2 rounded-xl">
                                 <Calendar className="w-4 h-4" />
-                                {new Date(goal.targetDate).toLocaleDateString()}
+                                {formatTargetDate(goal.targetDate)}
                               </div>
                             )}
                           </div>
@@ -894,7 +885,7 @@ const Goals = () => {
       </div>
 
       {/* CSS Animations */}
-      <style jsx>{`
+      <style>{`
         @keyframes confetti {
           0% {
             transform: translateY(-10px) rotate(0deg);
