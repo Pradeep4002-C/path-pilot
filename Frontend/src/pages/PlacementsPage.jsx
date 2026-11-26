@@ -1,157 +1,54 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Building, ArrowRight, Briefcase, MapPin, Calendar, ChevronsUp, SearchCheck } from 'lucide-react';
+import { useState } from "react";
+import { ArrowRight, Briefcase, CalendarDays, MapPin } from "lucide-react";
+import { ButtonLink, Feedback } from "../public-site/Primitives.jsx";
+import { Badge, Page, PageHeading, Panel } from "../workspace/WorkspaceUi.jsx";
+import { useAuthStore } from "../store/useAuthStore.js";
 
-const PlacementsPage = () => {
-  const [activeCompany, setActiveCompany] = useState(0);
-  
-  const companies = [
-    {
-      name: "Google",
-      roles: ["Software Engineer", "Product Manager", "UX Designer"],
-      location: "Multiple Locations",
-      deadline: "Ongoing"
-    },
-    {
-      name: "Microsoft",
-      roles: ["Cloud Developer", "Data Scientist", "Technical Program Manager"],
-      location: "Remote & Onsite",
-      deadline: "June 15, 2025"
-    },
-    {
-      name: "Amazon",
-      roles: ["SDE Intern", "Business Analyst", "Operations Manager"],
-      location: "Bangalore, India",
-      deadline: "May 30, 2025"
-    }
-  ];
+const companies = [
+  { name: "Google", location: "Multiple locations", deadline: "No fixed date in this example", roles: [
+    ["Software Engineer", "Design, build, and maintain software systems."],
+    ["Product Manager", "Define product priorities and work with engineering and design."],
+    ["UX Designer", "Research user needs and prototype product experiences."],
+  ] },
+  { name: "Microsoft", location: "Remote and on-site", deadline: "June 15, 2025", roles: [
+    ["Cloud Developer", "Build services and deployment workflows for cloud environments."],
+    ["Data Scientist", "Use statistics and models to interpret data and answer product questions."],
+    ["Technical Program Manager", "Coordinate technical work across teams and track delivery risks."],
+  ] },
+  { name: "Amazon", location: "Bangalore, India", deadline: "May 30, 2025", roles: [
+    ["SDE Intern", "Contribute to an engineering project and learn team development practices."],
+    ["Business Analyst", "Analyze business data and present findings to guide decisions."],
+    ["Operations Manager", "Coordinate daily operations and improve delivery processes."],
+  ] },
+];
 
-  return (
-    <div className="min-h-screen pt-20 px-4 bg-transparent">
-      <div className="max-w-6xl mx-auto">
-        {/* Hero Section */}
-        <div className="mb-16 text-center">
-          <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-4">
-            <Briefcase className="w-5 h-5 text-primary mr-2" />
-            <span className="text-sm font-medium text-primary">Placement Examples</span>
+export default function PlacementsPage() {
+  const signedIn = useAuthStore((state) => Boolean(state.authUser?._id));
+  const [index, setIndex] = useState(0);
+  const company = companies[index];
+  return <Page>
+    <PageHeading label="Explore roles" title="Placement opportunities"
+      actions={<>{signedIn && <ButtonLink to="/applications" variant="secondary">Application tracker</ButtonLink>}<ButtonLink to={signedIn ? "/goals" : "/signup"}>{signedIn ? "Plan your goals" : "Join PathPilot"} <ArrowRight size={17} aria-hidden="true" /></ButtonLink></>}>
+      Explore example employers and compare the responsibilities of different roles.
+    </PageHeading>
+    <div className="pp-stack">
+      <Feedback tone="notice">These are illustrative and historical examples. Live vacancies and applications are unavailable.</Feedback>
+      <div className="pp-sample-layout">
+        <Panel title="Sample employers"><div className="pp-sample-choices" role="group" aria-label="Select an example employer">
+          {companies.map(({ name, roles }, choice) => <button key={name} type="button" aria-pressed={choice === index}
+            aria-controls="employer-roles" onClick={() => setIndex(choice)}>{name}<span>{roles.length} roles</span></button>)}
+        </div></Panel>
+        <div id="employer-roles"><Panel title={company.name} actions={<Badge tone="accent">Example employer</Badge>}>
+          <div className="pp-stack">
+            <p className="pp-row pp-muted"><MapPin size={17} aria-hidden="true" /> {company.location}</p>
+            <p className="pp-row pp-muted"><CalendarDays size={17} aria-hidden="true" /> Example deadline · {company.deadline}</p>
+            <ul className="pp-work-list">{company.roles.map(([role, description]) => <li key={role}>
+              <div className="pp-row"><Briefcase size={17} aria-hidden="true" /><h3><strong>{role}</strong></h3></div>
+              <p className="pp-muted">{description}</p>
+            </li>)}</ul>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">Discover Your Perfect <span className="text-primary">Placement</span></h1>
-          <p className="text-base-content/70 max-w-2xl mx-auto mb-8">
-            Browse sample roles and employer profiles. This demo contains historical and illustrative data, and applications are unavailable.
-          </p>
-        </div>
-
-        {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-16">
-          {/* Feature Column */}
-          <div className="space-y-6">
-            <h2 className="text-2xl font-semibold mb-4">Explore the demo</h2>
-            
-            <div className="bg-transparent p-5 rounded-lg shadow-sm hover:shadow-md transition-shadow">
-              <div className="bg-primary/10 p-3 rounded-lg inline-flex mb-3">
-                <SearchCheck className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="font-medium text-lg mb-2">Compare role examples</h3>
-              <p className="text-base-content/70">Review example roles and identify skills to build.</p>
-            </div>
-            
-            <div className="bg-transparent p-5 rounded-lg shadow-sm hover:shadow-md transition-shadow">
-              <div className="bg-primary/10 p-3 rounded-lg inline-flex mb-3">
-                <Building className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="font-medium text-lg mb-2">Sample employers</h3>
-              <p className="text-base-content/70">Browse illustrative employer profiles.</p>
-            </div>
-            
-            <div className="bg-transparent p-5 rounded-lg shadow-sm hover:shadow-md transition-shadow">
-              <div className="bg-primary/10 p-3 rounded-lg inline-flex mb-3">
-                <ChevronsUp className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="font-medium text-lg mb-2">Plan your preparation</h3>
-              <p className="text-base-content/70">Monitor all your applications in one place with real-time status updates.</p>
-            </div>
-          </div>
-          
-          {/* Interactive Demo */}
-          <div className="col-span-2 bg-transparent rounded-xl shadow-md overflow-hidden border border-muted/30">
-            <div className="p-4 bg-muted/20 border-b border-muted/30 flex justify-between items-center">
-              <h3 className="font-medium">Example Opportunities</h3>
-              <span className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-full">Demo View</span>
-            </div>
-            
-            <div className="flex flex-col md:flex-row h-full">
-              {/* Company List */}
-              <div className="w-full md:w-1/3 border-r border-muted/30">
-                {companies.map((company, index) => (
-                  <button type="button" aria-pressed={activeCompany === index}
-                    key={company.name}
-                    className={`w-full text-left p-4 border-b border-muted/30 cursor-pointer transition-colors ${
-                      activeCompany === index ? 'bg-primary/5 border-l-4 border-l-primary' : 'hover:bg-muted/10'
-                    }`}
-                    onClick={() => setActiveCompany(index)}
-                  >
-                    <span className="block font-medium">{company.name}</span>
-                    <span className="block text-sm text-base-content/70">{company.roles.length} sample roles</span>
-                  </button>
-                ))}
-              </div>
-              
-              {/* Company Details */}
-              <div className="w-full md:w-2/3 p-6">
-                <h3 className="text-xl font-semibold mb-4">{companies[activeCompany].name}</h3>
-                
-                <div className="flex items-center gap-2 mb-2">
-                  <MapPin className="w-4 h-4 text-base-content/70" />
-                  <span className="text-sm">{companies[activeCompany].location}</span>
-                </div>
-                
-                <div className="flex items-center gap-2 mb-4">
-                  <Calendar className="w-4 h-4 text-base-content/70" />
-                  <span className="text-sm">Example deadline: {companies[activeCompany].deadline}</span>
-                </div>
-                
-                <div className="mb-6">
-                  <h4 className="font-medium mb-2">Example roles</h4>
-                  <ul className="space-y-2">
-                    {companies[activeCompany].roles.map((role, index) => (
-                      <li key={index} className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-primary"></div>
-                        <span>{role}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                
-                <div className="border-t border-muted/30 pt-4 mt-4 text-center">
-                  <p className="text-sm text-base-content/70 mb-4">Use PathPilot to prepare for similar roles</p>
-                  <Link 
-                    to="/signup" 
-                    className="inline-flex items-center gap-2 px-6 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors"
-                  >
-                    Join PathPilot <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        {/* CTA Section */}
-        <div className="text-center p-8 rounded-xl bg-gradient-to-r from-primary/20 to-primary/5">
-          <h2 className="text-2xl font-bold mb-4">Ready to find your dream placement?</h2>
-          <p className="text-base-content/70 max-w-lg mx-auto mb-6">
-            Create an account to track goals, build a resume and practice with peers.
-          </p>
-          <Link 
-            to="/signup" 
-            className="inline-flex items-center gap-2 px-8 py-3 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors font-medium"
-          >
-            Get Started Free <ArrowRight className="w-5 h-5" />
-          </Link>
-        </div>
+        </Panel></div>
       </div>
     </div>
-  );
-};
-
-export default PlacementsPage;
+  </Page>;
+}

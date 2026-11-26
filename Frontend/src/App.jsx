@@ -1,52 +1,50 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { CircleAlert, Compass } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import Navbar from "./Components/Navbar.jsx";
+import WorkspaceShell from "./Components/Navbar.jsx";
 import Footer from "./Components/Footer.jsx";
 import PublicNavbar from "./public-site/PublicNavbar.jsx";
+import { Button, ButtonLink } from "./public-site/Primitives.jsx";
 import { readThemePreference, saveThemePreference } from "./public-site/publicTheme.js";
+import { EmptyState, LoadingState, Page } from "./workspace/WorkspaceUi.jsx";
 import "./public-site/public.css";
+import "./workspace/workspace.css";
 import { useAuthStore } from "./store/useAuthStore.js";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
-import PlacementsPage from "./pages/PlacementsPage";
-import InterviewsPage from "./pages/InterviewsPage";
-import GoalsDemo from "./pages/GoalsDemo";
-import ProfilePage from "./pages/ProfilePage";
-import SettingsPage from "./pages/SettingsPage";
-import UserPage from "./pages/UserPage";
 
+const PlacementsPage = lazy(() => import("./pages/PlacementsPage.jsx"));
+const InterviewsPage = lazy(() => import("./pages/InterviewsPage.jsx"));
+const GoalsDemo = lazy(() => import("./pages/GoalsDemo.jsx"));
 const ResumeDemo = lazy(() => import("./pages/ResumeDemo.jsx"));
+const UserPage = lazy(() => import("./pages/UserPage.jsx"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage.jsx"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
 const Goals = lazy(() => import("./pages/Goals.jsx"));
 const CommunityPage = lazy(() => import("./pages/CommunityPage.jsx"));
 const Resume = lazy(() => import("./pages/Resume.jsx"));
 const VideoCall = lazy(() => import("./pages/VideoCall.jsx"));
 
-const workspacePaths = new Set(["/user", "/goals", "/videocall", "/settings", "/profile", "/community", "/resume"]);
-const legacyPublicPaths = new Set(["/placements", "/interviews", "/goalsdemo", "/resume-demo"]);
+const ApplicationsPage = lazy(() => import("./pages/ApplicationsPage.jsx"));
+const QuestionBankPage = lazy(() => import("./pages/QuestionBankPage.jsx"));
+const ReadinessPage = lazy(() => import("./pages/ReadinessPage.jsx"));
+
+const workspacePaths = new Set(["/user", "/goals", "/videocall", "/settings", "/profile", "/community", "/resume", "/placements", "/interviews", "/applications", "/interviews/questions", "/readiness"]);
 const titles = {
   "/login": "Log in", "/signup": "Create your account", "/placements": "Placement examples",
   "/interviews": "Interview preparation", "/goalsdemo": "Goal tracker demo", "/resume-demo": "Resume builder demo",
-  "/user": "Workspace", "/goals": "Goals", "/videocall": "Video calls", "/settings": "Settings",
-  "/profile": "Profile", "/community": "Community", "/resume": "Resume builder",
+  "/user": "Dashboard", "/goals": "Goals", "/videocall": "Video calls", "/settings": "Settings",
+  "/applications": "Application tracker", "/interviews/questions": "Question bank", "/readiness": "Placement readiness",
+  "/profile": "Profile", "/community": "Community", "/resume": "Resume Studio",
 };
-
-function Loading() {
-  return <p role="status" className="p-8 text-center">Loading…</p>;
-}
 
 function RequireSession() {
   const { authUser, isCheckingAuth, sessionError, checkAuth } = useAuthStore();
   const location = useLocation();
-  if (isCheckingAuth) return <Loading />;
-  if (sessionError) return (
-    <section className="p-8 text-center">
-      <h1 className="mb-3 text-2xl font-semibold">Account service unavailable</h1>
-      <p role="alert">{sessionError}</p>
-      <button type="button" className="btn mt-4" onClick={checkAuth}>Retry</button>
-    </section>
-  );
+  if (isCheckingAuth) return <LoadingState>Checking your session…</LoadingState>;
+  if (sessionError) return <Page><EmptyState as="h1" icon={CircleAlert} title="Account service unavailable" action={<Button onClick={checkAuth}>Retry</Button>}>{sessionError}</EmptyState></Page>;
   const from = location.pathname + location.search + location.hash;
   return authUser ? <Outlet /> : <Navigate to="/login" replace state={{ from }} />;
 }
@@ -54,7 +52,7 @@ function RequireSession() {
 function GuestOnly() {
   const { authUser, isCheckingAuth } = useAuthStore();
   const { state } = useLocation();
-  if (isCheckingAuth) return <Loading />;
+  if (isCheckingAuth) return <LoadingState>Checking your session…</LoadingState>;
   const from = typeof state?.from === "string" && /^\/(?![\\/])/.test(state.from) ? state.from : "/user";
   return authUser ? <Navigate to={from} replace /> : <Outlet />;
 }
@@ -62,69 +60,58 @@ function GuestOnly() {
 export default function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const userId = useAuthStore((state) => state.authUser?._id);
-  useEffect(() => { checkAuth(); }, [checkAuth]);
   const { pathname, hash } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
-  const workspace = workspacePaths.has(path);
-  const [preference, setPreference] = useState(readThemePreference);
-  const publicTheme = preference ?? "dark";
-  const legacyTheme = preference === "dark" ? "dracula" : "lemonade";
-  const toggleTheme = () => {
-    const dark = workspace ? legacyTheme === "dracula" : publicTheme === "dark";
-    const next = dark ? "light" : "dark";
-    setPreference(next);
-    saveThemePreference(next);
-  };
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = legacyTheme;
-    root.classList.toggle("dark", legacyTheme === "dracula");
-  }, [legacyTheme]);
+  const workspace = Boolean(userId) && workspacePaths.has(path);
+  const [theme, setTheme] = useState(() => readThemePreference() ?? "dark");
+  const chooseTheme = (next) => { setTheme(next); saveThemePreference(next); };
+  const toggleTheme = () => chooseTheme(theme === "dark" ? "light" : "dark");
+
+  useEffect(() => { checkAuth(); }, [checkAuth]);
   useEffect(() => {
     document.title = path === "/" ? "PathPilot | Placement preparation" : `${titles[path] || "Page not found"} | PathPilot`;
     const frame = window.requestAnimationFrame(() => {
-      if (hash && document.getElementById(hash.slice(1))) {
-        document.getElementById(hash.slice(1)).scrollIntoView();
-      } else window.scrollTo(0, 0);
+      const target = hash && document.getElementById(hash.slice(1));
+      if (target) target.scrollIntoView();
+      else window.scrollTo(0, 0);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [path, hash]);
 
-  return (
-    <div className={workspace ? undefined : "pp-site"} data-pp-theme={workspace ? undefined : publicTheme}>
-      {!workspace && <a href="#main-content" className="pp-skip">Skip to content</a>}
-      {workspace ? <Navbar theme={legacyTheme} onToggleTheme={toggleTheme} /> : <PublicNavbar theme={publicTheme} onToggleTheme={toggleTheme} />}
-      <Toaster position="top-center" />
-      <main className={workspace ? "min-h-screen" : legacyPublicPaths.has(path) ? "pp-compat" : "pp-public-main"} id="main-content" tabIndex={-1}>
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route element={<GuestOnly />}>
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/login" element={<LoginPage />} />
-            </Route>
-            <Route path="/placements" element={<PlacementsPage />} />
-            <Route path="/interviews" element={<InterviewsPage />} />
-            <Route path="/goalsdemo" element={<GoalsDemo />} />
-            <Route path="/resume-demo" element={<ResumeDemo />} />
-            <Route element={<RequireSession />}>
-              <Route path="/user" element={<UserPage />} />
-              <Route path="/goals" element={<Goals />} />
-              <Route path="/videocall" element={<VideoCall />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/profile" element={<ProfilePage />} />
-              <Route path="/community" element={<CommunityPage />} />
-              <Route path="/resume" element={<Resume key={userId} />} />
-            </Route>
-            <Route path="*" element={<section className="pp-not-found p-8 text-center">
-              <h1 className="text-3xl font-semibold">Page not found</h1>
-              <p className="my-3">The address may have changed.</p>
-              <Link className="pp-text-link" to="/">Return to PathPilot</Link>
-            </section>} />
-          </Routes>
-        </Suspense>
-      </main>
-      {!workspace && <Footer />}
-    </div>
-  );
+  const main = <main className="pp-public-main pp-route-main" id="main-content" tabIndex={-1}>
+    <Suspense fallback={<LoadingState />}>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route element={<GuestOnly />}>
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
+        <Route path="/placements" element={<PlacementsPage />} />
+        <Route path="/interviews" element={<InterviewsPage />} />
+        <Route path="/goalsdemo" element={<GoalsDemo />} />
+        <Route path="/resume-demo" element={<ResumeDemo />} />
+        <Route element={<RequireSession />}>
+          <Route path="/user" element={<UserPage />} />
+          <Route path="/goals" element={<Goals />} />
+          <Route path="/videocall" element={<VideoCall />} />
+          <Route path="/settings" element={<SettingsPage theme={theme} chooseTheme={chooseTheme} />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/community" element={<CommunityPage />} />
+          <Route path="/applications" element={<ApplicationsPage key={userId} />} />
+          <Route path="/interviews/questions" element={<QuestionBankPage key={userId} />} />
+          <Route path="/readiness" element={<ReadinessPage key={userId} />} />
+          <Route path="/resume" element={<Resume key={userId} />} />
+        </Route>
+        <Route path="*" element={<Page><EmptyState as="h1" icon={Compass} title="Page not found" action={<ButtonLink to={userId ? "/user" : "/"}>Return to PathPilot</ButtonLink>}>The address may have changed.</EmptyState></Page>} />
+      </Routes>
+    </Suspense>
+  </main>;
+
+  return <div className="pp-site" data-pp-theme={theme}>
+    <a href="#main-content" className="pp-skip">Skip to content</a>
+    <Toaster position="top-center" toastOptions={{ className: "pp-toast" }} />
+    {workspace ? <WorkspaceShell title={titles[path]} theme={theme} onToggleTheme={toggleTheme}>{main}</WorkspaceShell> : <>
+      <PublicNavbar theme={theme} onToggleTheme={toggleTheme} />{main}<Footer />
+    </>}
+  </div>;
 }

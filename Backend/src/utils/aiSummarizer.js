@@ -1,4 +1,5 @@
-export async function summarizeText(text) {
+export async function summarizeText(text, signal) {
+  const timeout = AbortSignal.timeout(12000);
   const response = await fetch(
     process.env.HF_SUMMARIZE_URL || "https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn",
     {
@@ -7,13 +8,17 @@ export async function summarizeText(text) {
         Authorization: `Bearer ${process.env.HF_API_TOKEN}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ inputs: text, parameters: { max_length: 150, do_sample: false } }),
-      signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({
+        inputs: text,
+        parameters: { generate_parameters: { max_new_tokens: 100, do_sample: false } },
+      }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      redirect: "error",
     }
   );
   if (!response.ok) throw new Error("Summarization failed");
   const data = await response.json();
-  const summary = data[0]?.summary_text;
-  if (typeof summary !== "string" || !summary.trim()) throw new Error("Invalid summary response");
-  return summary;
+  const summary = (Array.isArray(data) ? data[0] : data)?.summary_text;
+  if (typeof summary !== "string" || !summary.trim() || summary.length > 5000) throw new Error("Invalid summary response");
+  return summary.trim();
 }

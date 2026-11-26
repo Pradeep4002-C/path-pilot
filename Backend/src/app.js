@@ -8,6 +8,7 @@ import authRoutes from "./routes/auth.route.js";
 import goalRoutes from "./routes/goal.route.js";
 import communityRoutes from "./routes/community.route.js";
 import resumeRoutes from "./routes/resume.route.js";
+import { applicationRoutes, bookmarkRoutes, interviewRoutes } from "./routes/preparation.route.js";
 
 export function createApp() {
   const app = express();
@@ -40,6 +41,9 @@ export function createApp() {
   app.use("/api/goal", goalRoutes);
   app.use("/api/community", communityRoutes);
   app.use("/api/resume", resumeRoutes);
+  app.use("/api/applications", applicationRoutes);
+  app.use("/api/interviews", interviewRoutes);
+  app.use("/api/bookmarks", bookmarkRoutes);
   app.use((req, res) => res.status(404).json({ message: "Endpoint not found" }));
   app.use(errorHandler);
   return app;

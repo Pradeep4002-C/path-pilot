@@ -1,3 +1,17 @@
+export const templateStyles = [
+  ["professional", "Professional", "Classic single column"],
+  ["modern", "Modern", "Two columns on wide screens and in print"],
+  ["creative", "Creative", "Asymmetric header and section accents"],
+  ["executive", "Executive", "Larger headings and generous spacing"],
+  ["entry-level", "Entry level", "Compact spacing for shorter documents"],
+];
+
+export const resumeColors = [
+  ["modern", "Modern Blue", "#1e40af"], ["classic", "Classic Gray", "#374151"], ["creative", "Creative Purple", "#7e22ce"],
+  ["corporate", "Corporate Green", "#047857"], ["minimal", "Minimal Black", "#0f172a"],
+];
+export const resumeFonts = ["Arial", "Georgia", "Times New Roman", "Courier New", "Verdana"];
+
 export const emptyResume = () => ({
   personalInfo: { name: "", email: "", phone: "", location: "", linkedin: "", portfolio: "" },
   summary: "", experience: [], education: [], skills: [], projects: [],

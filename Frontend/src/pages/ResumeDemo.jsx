@@ -1,81 +1,26 @@
-import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
-import { FileText, ArrowRight } from 'lucide-react';
+import { ArrowRight, FileText, ListChecks, Printer } from "lucide-react";
+import { ButtonLink } from "../public-site/Primitives.jsx";
+import ProductIllustration from "../public-site/ProductIllustration.jsx";
+import { Badge, Page, PageHeading, Panel } from "../workspace/WorkspaceUi.jsx";
 
-const ResumeDemo = () => {
-  return (
-    <div className="min-h-screen bg-transparent py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="text-center">
-          <h1 className="text-4xl font-bold text-base-content/70 mb-4">
-            Resume Builder Demo
-          </h1>
-          <p className="text-lg text-base-content/70 mb-8">
-            Create and print a resume using your own information
-          </p>
-        </div>
+const steps = [
+  [ListChecks, "Add your experience", "Enter your own education, skills, projects, and experience."],
+  [FileText, "Preview your document", "Choose a template and review your sections as you edit."],
+  [Printer, "Print or save as PDF", "Use the browser’s print dialog to export the final document."],
+];
 
-        <div className=" grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {/* Feature 1 */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-transparent rounded-lg shadow-lg p-6 border border-white"
-          >
-            <div className="text-blue-600 mb-4">
-              <FileText size={32} />
-            </div>
-            <h3 className="text-xl font-semibold mb-2">Local Content Templates</h3>
-            <p className="text-base-content/70 mb-4">
-              Start with templates based on the details you enter
-            </p>
-          </motion.div>
-
-          {/* Feature 2 */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="bg-transparent rounded-lg shadow-lg p-6 border border-white"
-          >
-            <div className="text-blue-600 mb-4">
-              <FileText size={32} />
-            </div>
-            <h3 className="text-xl font-semibold mb-2">Multiple Templates</h3>
-            <p className="text-base-content/70 mb-4">
-              Choose from various professional templates to showcase your experience
-            </p>
-          </motion.div>
-
-          {/* Feature 3 */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-transparent rounded-lg shadow-lg p-6 border border-white"
-          >
-            <div className="text-blue-600 mb-4">
-              <FileText size={32} />
-            </div>
-            <h3 className="text-xl font-semibold mb-2">Easy Export</h3>
-            <p className="text-base-content/70 mb-4">
-              Export your resume as PDF with just one click
-            </p>
-          </motion.div>
-        </div>
-
-        <div className="mt-12 text-center">
-          <Link
-            to="/resume"
-            className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
-          >
-            Get Started
-            <ArrowRight className="ml-2" size={20} />
-          </Link>
-        </div>
-      </div>
+export default function ResumeDemo() {
+  return <Page>
+    <PageHeading label="Product demo" title="Resume Studio demo" actions={<ButtonLink to="/resume">Open Resume Studio <ArrowRight size={17} aria-hidden="true" /></ButtonLink>}>
+      See how Resume Studio organizes the information you provide into a printable document.
+    </PageHeading>
+    <div className="pp-sample-layout">
+      <Panel title="Build your resume"><ul className="pp-work-list">
+        {steps.map(([Icon, title, description]) => <li key={title} className="pp-demo-step">
+          <span className="pp-feature-icon"><Icon size={18} aria-hidden="true" /></span><div><strong>{title}</strong><p className="pp-muted">{description}</p></div>
+        </li>)}
+      </ul></Panel>
+      <Panel title="Sample document" actions={<Badge tone="accent">Illustrative</Badge>}><ProductIllustration example="resume" /></Panel>
     </div>
-  );
-};
-
-export default ResumeDemo; 
+  </Page>;
+}

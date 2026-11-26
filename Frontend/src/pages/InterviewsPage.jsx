@@ -1,268 +1,45 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Video, ArrowRight, Clock, Calendar, BarChart4, User, Play, Lightbulb, ListChecks, MessageSquare } from 'lucide-react';
+import { useState } from "react";
+import { Library, BookOpen, ClipboardCheck, Video } from "lucide-react";
+import { ButtonLink } from "../public-site/Primitives.jsx";
+import { Badge, Page, PageHeading, Panel } from "../workspace/WorkspaceUi.jsx";
 
-const InterviewsPage = () => {
-  const [activeTab, setActiveTab] = useState('prep');
-  
-  return (
-    <div className="min-h-screen pt-20 px-4 bg-transparent">
-      <div className="max-w-6xl mx-auto">
-        {/* Hero Section */}
-        <div className="mb-16 text-center">
-          <div className="inline-flex items-center justify-center p-2 bg-transparent rounded-full mb-4">
-            <Video className="w-5 h-5 text-primary mr-2" />
-            <span className="text-sm font-medium text-primary">P2P Video Interviews</span>
-          </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">Master Your <span className="text-primary">Interview Skills</span></h1>
-          <p className=" max-w-2xl mx-auto mb-8">
-            Explore sample preparation and feedback. Signed-in users can start or join a real one-to-one practice call.
-          </p>
-        </div>
+const sections = [[BookOpen, "Prepare"], [Video, "Peer practice"], [ClipboardCheck, "Example feedback"]];
 
-        {/* Interactive Demo Area */}
-        <div className="bg-transparent rounded-xl shadow-md overflow-hidden border border-muted/30 mb-16">
-          {/* Tabs */}
-          <div className="flex border-b border-muted/30">
-            <button 
-              className={`px-6 py-4 font-medium text-sm flex items-center gap-2 ${activeTab === 'prep' ? 'border-b-2 border-primary text-primary' : 'text-base-content/70'}`}
-              aria-pressed={activeTab === 'prep'} onClick={() => setActiveTab('prep')}
-            >
-              <Lightbulb className="w-4 h-4" />
-              Interview Prep
-            </button>
-            <button 
-              className={`px-6 py-4 font-medium text-sm flex items-center gap-2 ${activeTab === 'video' ? 'border-b-2 border-primary text-primary' : 'text-base-content/70'}`}
-              aria-pressed={activeTab === 'video'} onClick={() => setActiveTab('video')}
-            >
-              <Video className="w-4 h-4" />
-              P2P Video Calling
-            </button>
-            <button 
-              className={`px-6 py-4 font-medium text-sm flex items-center gap-2 ${activeTab === 'feedback' ? 'border-b-2 border-primary text-primary' : 'text-base-content/70'}`}
-              aria-pressed={activeTab === 'feedback'} onClick={() => setActiveTab('feedback')}
-            >
-              <MessageSquare className="w-4 h-4" />
-              Sample Feedback
-            </button>
-          </div>
-          
-          {/* Content based on active tab */}
-          <div className="p-6">
-            {activeTab === 'prep' && (
-              <div className="space-y-6">
-                <h3 className="text-xl font-semibold mb-4">Sample Interview Preparation</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-transparent p-4 rounded-lg border border-muted/30">
-                    <h4 className="font-medium mb-3 flex items-center gap-2">
-                      <ListChecks className="w-5 h-5 text-primary" />
-                      Company Research
-                    </h4>
-                    <p className="text-sm text-base-content/70">Access curated information about company culture, values, and common interview questions.</p>
-                  </div>
-                  
-                  <div className="bg-transparent p-4 rounded-lg border border-muted/30">
-                    <h4 className="font-medium mb-3 flex items-center gap-2">
-                      <User className="w-5 h-5 text-primary" />
-                      Mock Interviews
-                    </h4>
-                    <p className="text-sm text-base-content/70">Plan a practice interview with a peer using your own role-specific questions.</p>
-                  </div>
-                  
-                  <div className="bg-transparent p-4 rounded-lg border border-muted/30">
-                    <h4 className="font-medium mb-3 flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-primary" />
-                      Prep Schedule
-                    </h4>
-                    <p className="text-sm text-base-content/70">Follow our structured preparation timeline to ensure you&apos;re fully prepared for your interview.</p>
-                  </div>
-                </div>
-                
-                <div className="bg-transparent p-4 rounded-lg flex items-center justify-between">
-                  <div>
-                    <h4 className="font-medium">Example Software Engineer Interview</h4>
-                    <p className="text-sm text-base-content/70">Recommended preparation: 2 weeks</p>
-                  </div>
-                  <Link 
-                    to="/videocall"
-                    className="px-4 py-2 bg-transparent text-primary text-sm rounded-full hover:bg-primary/90 hover:text-primary-foreground transition-colors flex items-center gap-1"
-                  >
-                    Open practice calls <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              </div>
-            )}
-            
-            {activeTab === 'video' && (
-              <div className="space-y-6">
-                <h3 className="text-xl font-semibold mb-4">Seamless Video Interviews</h3>
-                
-                <div className="aspect-video bg-muted/20 rounded-lg flex flex-col justify-center items-center border border-muted/30">
-                  <div className="bg-transparent p-4 rounded-full mb-4">
-                    <Play className="w-8 h-8 text-primary" />
-                  </div>
-                  <h4 className="font-medium mb-2">P2P Video Interview Platform</h4>
-                  <p className="text-sm text-base-content/70 text-center max-w-md">
-                    Start or join a one-to-one practice call with screen sharing.
-                  </p>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-transparent p-4 rounded-lg border border-muted/30">
-                    <h4 className="font-medium mb-2">Key Features</h4>
-                    <ul className="text-sm text-base-content/70 space-y-2">
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>HD video quality</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>Screen sharing</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>Virtual backgrounds</span>
-                      </li>
-                    </ul>
-                  </div>
-                  
-                  <div className="bg-transparent p-4 rounded-lg border border-muted/30">
-                    <h4 className="font-medium mb-2">Interview Tools</h4>
-                    <ul className="text-sm text-base-content/70 space-y-2">
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>Whiteboarding capabilities</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>Collaborative code editor</span>
-                      </li>
-                      <li className="flex items-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                        <span>In-call chat</span>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            )}
-            
-            {activeTab === 'feedback' && (
-              <div className="space-y-6">
-                <h3 className="text-xl font-semibold mb-4">Example Interview Feedback</h3>
-                
-                <div className="bg-transparent p-6 rounded-lg border border-muted/30">
-                  <div className="flex items-start gap-6">
-                    <div className="w-1/2">
-                      <h4 className="font-medium mb-3">Performance Metrics</h4>
-                      <div className="space-y-4">
-                        <div>
-                          <div className="flex justify-between mb-1">
-                            <span className="text-sm">Communication Skills</span>
-                            <span className="text-sm font-medium">85%</span>
-                          </div>
-                          <div className="w-full bg-muted/30 rounded-full h-2">
-                            <div className="bg-primary h-2 rounded-full" style={{ width: '85%' }}></div>
-                          </div>
-                        </div>
-                        
-                        <div>
-                          <div className="flex justify-between mb-1">
-                            <span className="text-sm">Technical Knowledge</span>
-                            <span className="text-sm font-medium">72%</span>
-                          </div>
-                          <div className="w-full bg-muted/30 rounded-full h-2">
-                            <div className="bg-primary h-2 rounded-full" style={{ width: '72%' }}></div>
-                          </div>
-                        </div>
-                        
-                        <div>
-                          <div className="flex justify-between mb-1">
-                            <span className="text-sm">Problem Solving</span>
-                            <span className="text-sm font-medium">90%</span>
-                          </div>
-                          <div className="w-full bg-transparent rounded-full h-2">
-                            <div className="bg-primary h-2 rounded-full" style={{ width: '90%' }}></div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="w-1/2 bg-transparent p-4 rounded-lg border border-muted/30">
-                      <h4 className="font-medium mb-3">Example Feedback</h4>
-                      <p className="text-sm text-base-content/70 mb-4">
-                        These scores and comments illustrate feedback a peer might give after practice.
-                      </p>
-                      <div className="text-sm p-3 bg-primary/5 rounded-lg border border-primary/20">
-                        “Your technical explanations were clear and concise. Consider providing more specific examples from past projects when discussing your experience.”
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="text-center">
-                  <Link 
-                    to="/videocall"
-                    className="inline-flex items-center gap-2 px-6 py-2 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors"
-                  >
-                    Open practice calls <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-        
-        {/* Features Section */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-          <div className="bg-transparent p-6 rounded-xl shadow-sm hover:shadow-md transition-shadow">
-            <div className="bg-primary/10 p-3 rounded-full inline-flex mb-4">
-              <Clock className="w-6 h-6 text-primary" />
-            </div>
-            <h3 className="text-xl font-medium mb-3">Plan Practice Sessions</h3>
-            <p className="text-base-content/70 mb-4">
-              Easily schedule interviews with companies through our integrated calendar system.
-            </p>
-          </div>
-          
-          <div className="bg-transparent p-6 rounded-xl shadow-sm hover:shadow-md transition-shadow">
-            <div className="bg-primary/10 p-3 rounded-full inline-flex mb-4">
-              <BarChart4 className="w-6 h-6 text-primary" />
-            </div>
-            <h3 className="text-xl font-medium mb-3">Sample Performance Metrics</h3>
-            <p className="text-base-content/70 mb-4">
-              Track your interview performance over time with detailed analytics and improvement suggestions.
-            </p>
-          </div>
-          
-          <div className="bg-transparent p-6 rounded-xl shadow-sm hover:shadow-md transition-shadow">
-            <div className="bg-primary/10 p-3 rounded-full inline-flex mb-4">
-              <MessageSquare className="w-6 h-6 text-primary" />
-            </div>
-            <h3 className="text-xl font-medium mb-3">Expert Feedback</h3>
-            <p className="text-base-content/70 mb-4">
-              Ask your practice partner for feedback and use the sample above as a guide.
-            </p>
-          </div>
-        </div>
-        
-        {/* CTA Section */}
-        <div className="text-center p-8 rounded-xl bg-gradient-to-r from-primary/10 via-primary/20 to-primary/10">
-          <h2 className="text-2xl font-bold mb-4">Ready to ace your interviews?</h2>
-          <p className="text-base-content/70 max-w-lg mx-auto mb-6">
-            Join PathPilot today and gain access to our comprehensive interview preparation tools.
-          </p>
-          <Link 
-            to="/videocall"
-            className="inline-flex items-center gap-2 px-8 py-3 bg-primary text-primary-foreground rounded-full hover:bg-primary/90 transition-colors font-medium"
-          >
-            Start Practicing Now <ArrowRight className="w-5 h-5" />
-          </Link>
-        </div>
+export default function InterviewsPage() {
+  const [current, setCurrent] = useState(0);
+  return <Page>
+    <PageHeading label="Practice" title="Interview preparation" actions={<><ButtonLink variant="secondary" to="/interviews/questions"><Library size={17} aria-hidden="true" /> Question bank</ButtonLink><ButtonLink to="/videocall"><Video size={17} aria-hidden="true" /> Open practice calls</ButtonLink></>}>
+      Plan your preparation, rehearse with a peer, and learn what useful feedback looks like.
+    </PageHeading>
+    <div className="pp-sample-layout">
+      <Panel title="Practice guide"><div className="pp-sample-choices" role="group" aria-label="Interview guide sections">
+        {sections.map(([Icon, title], index) => <button type="button" key={title} aria-pressed={current === index} aria-controls="interview-section" onClick={() => setCurrent(index)}>
+          <span className="pp-row"><Icon size={17} aria-hidden="true" />{title}</span>
+        </button>)}
+      </div></Panel>
+      <div id="interview-section" className="pp-stack">
+        {current === 0 && <>
+          <Panel title="Build a preparation plan" className="pp-work-copy"><ol className="pp-guide-steps">
+            <li><strong>Research the team.</strong> Read the role description and identify two priorities to ask about.</li>
+            <li><strong>Choose your examples.</strong> Pick a project you can explain from problem to outcome.</li>
+            <li><strong>Rehearse with a peer.</strong> Share the role and a short list of questions before your call.</li>
+          </ol></Panel>
+          <Panel title="Software engineering practice prompt" actions={<Badge>Illustrative</Badge>} className="pp-work-copy">
+            <p>Describe a project where you had to make a trade-off. What options did you consider, and what would you change next time?</p>
+          </Panel>
+        </>}
+        {current === 1 && <Panel title="Run a peer interview" className="pp-work-copy">
+          <p>Create a one-to-one call and send the meeting ID to your partner. Use screen sharing to walk through a project or use chat for notes.</p>
+          <ul><li>Give the candidate time to think aloud.</li><li>Switch roles halfway through the session.</li><li>End with one strength and one concrete improvement.</li></ul>
+          <ButtonLink variant="secondary" to="/videocall">Start or join a practice call</ButtonLink>
+        </Panel>}
+        {current === 2 && <Panel title="Give specific feedback" actions={<Badge>Illustrative</Badge>} className="pp-work-copy">
+          <p>These sample notes show how a peer can describe a strength and suggest a next step.</p>
+          <blockquote>“You explained the technical trade-off clearly. Next time, include a specific result when you describe the project’s impact.”</blockquote>
+          <ul><li><strong>Communication</strong> · Explain your role and the context before going into detail.</li>
+            <li><strong>Technical depth</strong> · Say why you chose that approach.</li><li><strong>Problem solving</strong> · Outline how you checked the result.</li></ul>
+        </Panel>}
       </div>
     </div>
-  );
-};
-
-export default InterviewsPage;
+  </Page>;
+}

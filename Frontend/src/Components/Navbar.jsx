@@ -1,108 +1,99 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Activity, BriefcaseBusiness, ChevronDown, ClipboardList, FileText, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, Settings, Sun, UserRound, UsersRound, Video, X } from "lucide-react";
 import PropTypes from "prop-types";
-import { Briefcase, FileText, Home, LogOut, Menu, Moon, Settings, Sun, User, Users, Video, X } from "lucide-react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuthStore } from "../store/useAuthStore";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useAuthStore } from "../store/useAuthStore.js";
+import { Brand, IconButton } from "../public-site/Primitives.jsx";
 
-const publicLinks = [["/", "Home", Home], ["/placements", "Placements", Briefcase], ["/interviews", "Interviews", Video], ["/goalsdemo", "Goal Tracker", Users], ["/resume-demo", "Resume Demo", FileText]];
-const workspaceLinks = [["/user", "Dashboard", Home], ["/goals", "Goals", FileText], ["/resume", "Resume", FileText], ["/community", "Community", Users], ["/videocall", "Calls", Video]];
+const groups = [
+  { title: "Workspace", links: [["/user", "Dashboard", LayoutDashboard], ["/readiness", "Readiness analytics", Activity], ["/goals", "Goals", ClipboardList], ["/resume", "Resume Studio", FileText], ["/community", "Community", MessageSquare]] },
+  { title: "Preparation", links: [["/interviews", "Interview preparation", UsersRound], ["/placements", "Placement examples", BriefcaseBusiness], ["/applications", "Application tracker", ClipboardList], ["/videocall", "Video calls", Video]] },
+  { title: "Account", links: [["/profile", "Profile", UserRound], ["/settings", "Settings", Settings]] },
+];
 
-export default function Navbar({ theme, onToggleTheme }) {
-  const authUser = useAuthStore((state) => state.authUser);
+function Navigation({ onNavigate }) {
+  return <nav className="pp-work-nav" aria-label="Workspace navigation">
+    {groups.map(({ title, links }) => <div className="pp-work-nav-group" key={title}>
+      <p>{title}</p>
+      {links.map(([path, name, Icon]) => <NavLink key={path} to={path} end onClick={onNavigate}><Icon size={18} aria-hidden="true" /><span>{name}</span></NavLink>)}
+    </div>)}
+  </nav>;
+}
+Navigation.propTypes = { onNavigate: PropTypes.func };
+
+export default function WorkspaceShell({ title, theme, onToggleTheme, children }) {
+  const user = useAuthStore((state) => state.authUser);
   const logout = useAuthStore((state) => state.logout);
-  const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
+  const signingOut = useAuthStore((state) => state.isLoggingOut);
   const navigate = useNavigate();
-  const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { pathname } = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const drawer = useRef(null);
+  const account = useRef(null);
+  const accountButton = useRef(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 50);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    setDrawerOpen(false);
+    setAccountOpen(false);
+  }, [pathname]);
 
-  const links = authUser ? workspaceLinks : publicLinks;
-  const closeMenus = () => { setMobileOpen(false); setAccountOpen(false); };
-  const closeOnEscape = (event) => {
-    if (event.key !== "Escape") return;
-    if (mobileOpen) document.getElementById("mobile-menu-trigger")?.focus();
-    else if (accountOpen) document.getElementById("account-trigger")?.focus();
-    closeMenus();
-  };
-  const handleLogout = async () => {
-    if (await logout()) {
-      closeMenus();
-      navigate("/login", { replace: true });
-    }
-  };
-  const renderLinks = () => links.map(([path, label, Icon]) => (
-    <NavLink end key={path} to={path} onClick={closeMenus}
-      className={({ isActive }) => `flex items-center gap-2 rounded-full px-3 py-2 ${isActive ? "bg-primary text-primary-content" : "hover:bg-base-200"}`}>
-      <Icon size={16} aria-hidden="true" />{label}
-    </NavLink>
-  ));
-  const accountLinks = () => <>
-    <Link to="/profile" onClick={closeMenus} className="flex items-center gap-2 px-3 py-2"><User size={16} /> My Profile</Link>
-    <Link to="/settings" onClick={closeMenus} className="flex items-center gap-2 px-3 py-2"><Settings size={16} /> Settings</Link>
-    <button type="button" disabled={isLoggingOut} onClick={handleLogout} className="flex items-center gap-2 px-3 py-2 text-left">
-      <LogOut size={16} /> {isLoggingOut ? "Signing out…" : "Log Out"}
-    </button>
-  </>;
+  useEffect(() => {
+    const modal = drawer.current;
+    if (drawerOpen && !modal.open) modal.showModal();
+    if (!drawerOpen && modal.open) modal.close();
+  }, [drawerOpen]);
 
-  return <>
-    <div aria-hidden="true" className="h-[70px]" />
-    <nav aria-label="Primary" onKeyDown={closeOnEscape}
-      className={`fixed inset-x-0 top-0 z-50 h-[70px] py-3 text-base-content ${scrolled ? "bg-base-100/95 shadow-md backdrop-blur-sm" : "bg-base-100"}`}>
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4">
-        <Link to={authUser ? "/user" : "/"} onClick={closeMenus} className="group flex items-center gap-2">
-          <img src="/pathpilot.svg" alt="" className="h-8 w-8 rounded-lg bg-primary/10 p-1" />
-          <span className="text-xl font-bold">PathPilot</span>
-          <span className="hidden rounded-full bg-primary/10 px-2 py-1 text-xs font-semibold xl:inline">Student Edition</span>
-        </Link>
-        <div className="hidden items-center gap-1 lg:flex">{renderLinks()}</div>
-        <div className="flex items-center gap-2">
-          <button type="button" className="rounded-full p-2" aria-label="Toggle theme" aria-pressed={theme === "dracula"}
-            onClick={onToggleTheme}>
-            {theme === "dracula" ? <Moon size={20} /> : <Sun size={20} className="text-amber-600" />}
-          </button>
-          {authUser ? <div className="relative" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false);
-          }}>
-            <button id="account-trigger" type="button" aria-label="Account menu" aria-expanded={accountOpen}
-              aria-controls="account-links" className="flex items-center gap-2"
-              onClick={() => { setMobileOpen(false); setAccountOpen(!accountOpen); }}>
-              <img src={authUser.profilePic || "/avatar.png"} alt="" className="h-9 w-9 rounded-full border-2 border-primary object-cover" />
-              <span className="hidden max-w-28 truncate text-sm xl:block">{authUser.fullName}</span>
-            </button>
-            {accountOpen && <div id="account-links" className="absolute right-0 mt-2 flex w-56 flex-col rounded-lg border bg-base-100 p-2 shadow-lg">
-              <p className="truncate px-3 py-2 text-sm">{authUser.email}</p>
-              {accountLinks()}
-            </div>}
-          </div> : <div className="hidden items-center gap-3 lg:flex">
-            <Link to="/login" className="link">Log In</Link>
-            <Link to="/signup" className="rounded-full bg-primary px-4 py-2 text-primary-content">Sign Up</Link>
-          </div>}
-          <button id="mobile-menu-trigger" type="button" aria-label="Navigation menu" aria-expanded={mobileOpen}
-            aria-controls="mobile-links" className="rounded-md p-2 lg:hidden"
-            onClick={() => { setAccountOpen(false); setMobileOpen(!mobileOpen); }}>
-            {mobileOpen ? <X /> : <Menu />}
-          </button>
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const query = matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = (event) => { if (event.matches) setDrawerOpen(false); };
+    query.addEventListener("change", closeOnDesktop);
+    return () => query.removeEventListener("change", closeOnDesktop);
+  }, [drawerOpen]);
+
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
+  async function signOut() {
+    if (await logout()) navigate("/login", { replace: true });
+  }
+
+  return <div className="pp-workspace-shell">
+    <aside className="pp-sidebar"><Brand /><Navigation /><Link to="/" className="pp-sidebar-home">Public site</Link></aside>
+    <div className="pp-workspace-body">
+      <header className="pp-work-topbar">
+        <div className="pp-work-topbar-title">
+          <IconButton className="pp-work-mobile-trigger" aria-label="Navigation menu" aria-expanded={drawerOpen} aria-controls="workspace-drawer" onClick={() => setDrawerOpen(true)}><Menu size={21} aria-hidden="true" /></IconButton>
+          <span>{title}</span>
         </div>
+        <div className="pp-work-topbar-actions">
+          <IconButton aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} onClick={onToggleTheme}><ThemeIcon size={18} aria-hidden="true" /></IconButton>
+          <div className="pp-work-account" ref={account}
+            onBlur={(event) => { if (!account.current?.contains(event.relatedTarget)) setAccountOpen(false); }}
+            onKeyDown={(event) => { if (event.key === "Escape") { setAccountOpen(false); accountButton.current?.focus(); } }}>
+            <button ref={accountButton} type="button" className="pp-work-account-trigger" aria-label="Account menu" aria-expanded={accountOpen} aria-controls="workspace-account-menu" onClick={() => setAccountOpen(!accountOpen)}>
+              {user.profilePic ? <img className="pp-work-avatar" src={user.profilePic} alt="" /> : <span className="pp-work-avatar">{user.fullName?.slice(0, 1).toUpperCase() || "P"}</span>}
+              <span className="pp-work-account-name">{user.fullName}</span><ChevronDown size={15} aria-hidden="true" />
+            </button>
+            {accountOpen && <div className="pp-work-account-menu" id="workspace-account-menu">
+              <div className="pp-account-identity"><strong>{user.fullName}</strong><span>{user.email}</span></div>
+              <Link to="/profile" onClick={() => setAccountOpen(false)}><UserRound size={17} /> My Profile</Link>
+              <Link to="/settings" onClick={() => setAccountOpen(false)}><Settings size={17} /> Settings</Link>
+              <button type="button" disabled={signingOut} onClick={signOut}><LogOut size={17} />{signingOut ? "Signing out…" : "Log Out"}</button>
+            </div>}
+          </div>
+        </div>
+      </header>
+      {children}
+    </div>
+    <dialog ref={drawer} id="workspace-drawer" className="pp-work-drawer" aria-label="Workspace menu" onCancel={(event) => { event.preventDefault(); setDrawerOpen(false); }} onClick={(event) => {
+      if (event.target === drawer.current) setDrawerOpen(false);
+    }}>
+      <div className="pp-work-drawer-inner">
+        <div className="pp-drawer-heading"><Brand /><IconButton aria-label="Close navigation" onClick={() => setDrawerOpen(false)}><X size={21} /></IconButton></div>
+        <Navigation onNavigate={() => setDrawerOpen(false)} />
+        <Link to="/" className="pp-sidebar-home">Public site</Link>
       </div>
-    </nav>
-    {mobileOpen && <nav id="mobile-links" aria-label="Mobile navigation" onKeyDown={closeOnEscape}
-      className="fixed bottom-0 right-0 top-[70px] z-40 w-64 space-y-1 overflow-y-auto bg-base-100 p-4 shadow-xl lg:hidden">
-      {renderLinks()}
-      <div className="mt-2 flex flex-col border-t pt-2">
-        {authUser ? accountLinks() : <>
-          <Link className="px-3 py-2" to="/login" onClick={closeMenus}>Log In</Link>
-          <Link className="px-3 py-2" to="/signup" onClick={closeMenus}>Sign Up</Link>
-        </>}
-      </div>
-    </nav>}
-  </>;
+    </dialog>
+  </div>;
 }
-
-Navbar.propTypes = { theme: PropTypes.oneOf(["lemonade", "dracula"]).isRequired, onToggleTheme: PropTypes.func.isRequired };
+WorkspaceShell.propTypes = { title: PropTypes.string.isRequired, theme: PropTypes.oneOf(["dark", "light"]).isRequired, onToggleTheme: PropTypes.func.isRequired, children: PropTypes.node };

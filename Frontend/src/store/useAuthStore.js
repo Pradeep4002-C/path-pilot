@@ -3,11 +3,13 @@ import { axiosInstance, requestError } from "../lib/axios.js";
 import { socket } from "../lib/socket.js";
 import useGoalsStore from "./useGoalsStore.js";
 import useCommunityStore from "./useCommunityStore.js";
+import { usePreparationStore } from "./usePreparationStore.js";
 
 function clearPrivateState() {
   socket.disconnect();
   useGoalsStore.getState().reset();
   useCommunityStore.getState().reset();
+  usePreparationStore.getState().reset();
 }
 import toast from "react-hot-toast";
 

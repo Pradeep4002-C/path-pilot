@@ -1,17 +1,15 @@
 # 🚀 PathPilot
 
-PathPilot is a full-stack career-oriented platform designed to help users **plan goals, build printable resumes, collaborate with peers, and connect through real-time video calls** — all in one place.
+PathPilot is a placement preparation workspace for tracking goals and applications, creating printable resumes, practicing interviews, and collaborating with peers. It combines manually recorded activity with transparent preparation analytics.
 
 ---
 
 ## 🛠️ Tech Stack
 
 ### 🌐 Frontend
-- React.js
-- HTML5
-- CSS3
-- JavaScript
-- Tailwind CSS / Material UI *(optional)*
+- React, Vite, React Router and JavaScript
+- Tailwind CSS, shared PathPilot tokens and Lucide icons
+- Zustand and Axios
 
 ### 🖥️ Backend
 - Node.js
@@ -22,11 +20,9 @@ PathPilot is a full-stack career-oriented platform designed to help users **plan
 - MongoDB
 - Mongoose
 
-### 🤖 AI / ML Tools
-- AI Resume Generation Models
-- NLP for summary generation
-- Prompt-based AI utilities
-- Resume formatting & theme generation libraries
+### Resume tools
+- Optional server-side Hugging Face summarization for selected resume facts
+- Local summary templates, local keyword comparison and browser PDF output
 
 ### 📞 Real-Time Communication
 - WebRTC (Peer-to-Peer video calling)
@@ -98,15 +94,6 @@ PathPilot is a full-stack career-oriented platform designed to help users **plan
 
 ---
 
-## 🚧 Future Enhancements
-- Job recommendations using AI
-- Interview scheduling & reminders
-- Resume ATS score analysis
-- Multi-language support
-- Mobile application version
-
----
-
 ## Installation and local development
 
 Use Node.js 22 and npm 10 or later, with MongoDB available on the development machine. From this repository:
@@ -142,13 +129,13 @@ npm --prefix Frontend run dev
 
 Open the URL printed by Vite. The backend waits for MongoDB and required configuration before listening. Its `GET /health` reports database readiness. Production requires a random JWT secret of at least 32 characters, HTTPS for the cookie, and an explicit deployment origin allowlist. Keep browser and API on the same site. If an HTTPS reverse proxy serves both the app and API, set `VITE_API_URL=/api` and forward `/socket.io/` with WebSocket support. For separate same-site hosts, set `VITE_API_URL` and optionally `VITE_SOCKET_URL` in the ignored `Frontend/.env` before building. The default uses the browser hostname, backend port 5000 and `/api`. Forward a client IP to the app only through a deliberately configured trusted proxy. The built-in limits use the immediate peer IP for anonymous HTTP requests.
 
-`VITE_TERMS_URL` and `VITE_PRIVACY_URL` can point to approved policy pages. Signup displays legal acceptance when both are available. The browser resume wizard uses local templates and per-account local drafts. The separate Hugging Face route is optional and server-only. Drafts remain in the current browser until its site data is cleared. Legacy drafts saved under the old shared key are excluded from automatic restoration because their original account cannot be determined.
+`VITE_TERMS_URL` and `VITE_PRIVACY_URL` can point to approved policy pages. Signup displays legal acceptance when both are available. The browser resume wizard uses local templates and per-account local drafts. The optional Hugging Face adapter is server-side. In Resume Studio, users review which text will be sent and explicitly apply or reject the returned suggestion. Drafts remain in the current browser until its site data is cleared. Legacy drafts saved under the old shared key are excluded from automatic restoration because their original account cannot be determined.
 
 STUN is configured by default. Deployments that need relay coverage can set `VITE_ICE_SERVERS` to a JSON array of WebRTC ICE server descriptors. Vite variables are visible to clients. Keep long-lived TURN secrets out of frontend configuration. Use short-lived credentials issued by the deployment. Calls require HTTPS or localhost for browser media permissions. A dropped signaling session ends the meeting locally and participants can start or join again. The current JWT session expires after seven days. Browser logout clears the local cookie and closes the active client socket. Server-wide token revocation and live migration of rooms would require additional session infrastructure.
 
 ## Public design system
 
-The public landing page, account screens and public navigation share the `pp-site` shell in `Frontend/src/public-site`. Scope new public styles to that shell. Workspace pages and public demo bodies keep their existing daisyUI/Tailwind treatment during this phase.
+The public landing page, account screens and public navigation share the `pp-site` shell in `Frontend/src/public-site`. Scope new public styles to that shell. Workspace pages and public demos reuse the same tokens and shared controls.
 
 ### Tokens
 
@@ -178,8 +165,46 @@ Typography uses Segoe UI Variable Text, Segoe UI, and system sans-serif fallback
 - Use `ButtonLink` for navigation, `Button` for an action, and `IconButton` with a descriptive accessible name. Keep resulting controls at least 44 px high.
 - Use `TextField` and `PasswordField` for labels, hints and validation. Use `Feedback` for request errors and `LoadingLabel` for pending actions.
 - Use `Brand`, `PublicNavbar` and the shared footer for the public shell. The original waypoint mark also serves as the favicon. Product illustrations are explicitly labeled and use no external media.
-- The public shell reads `data-pp-theme` and defaults to dark. The existing `pathpilot-theme` key accepts the legacy `lemonade` and `dracula` values as well as `light` and `dark`. Until the workspace redesign, pages retain their earlier daisyUI styling and default. A saved choice applies to both shells.
+- The public shell reads `data-pp-theme` and defaults to dark. The existing `pathpilot-theme` key accepts the legacy `lemonade` and `dracula` values as well as `light` and `dark`. A saved choice applies to both shells. Both default to dark.
+
+### Workspace UI
+
+The authenticated shell uses a desktop sidebar and a mobile navigation drawer. Interviews and placement examples use the same page components for guests and signed-in users. Workspace controls and status feedback extend the public design tokens.
+
+Resume drafts are stored locally for the signed-in account. Choose Final preview and then Print / Save as PDF to export the document. Practice rooms use the existing one-to-one Socket.IO and WebRTC flow. Placement listings and interview feedback examples are illustrative.
 - Public interaction respects reduced motion. Use semantic focus indicators and provide text with meaningful status colors. Check dark and light surfaces at 320 px before adding more complex content.
+
+## Preparation modules
+
+| Module | What it does | Storage |
+| --- | --- | --- |
+| Resume writing assistant | Uses the existing Hugging Face summarization route to help prioritize supplied facts for a draft summary. When polishing, it keeps the selected claims and normalizes capitalization, punctuation and line breaks, with a small set of wording substitutions that preserve the original action. The comparison offers Apply, Reject and Restore original. | Resume remains account-scoped in browser storage. Only the selected text is sent externally after an explicit request. |
+| Resume and job match | Finds supported skills and phrases using case-insensitive normalized tokens and aliases. Coverage is unique detected terms present in the resume divided by all unique recognized terms in the job title and description, rounded to a percentage. Unsupported descriptions show no percentage. | Runs locally. The pasted description lasts for the editor visit. |
+| Application tracker | Manually records opportunity details, eight stages, deadlines and follow-ups. Includes board and list, search, filtering, and editing. | Account-scoped MongoDB records. |
+| Goal reminders | Compares the browser's local calendar date with each target date. Active deadlines through seven days and high-priority deadlines through two weeks appear with due-today and overdue indicators. Completed and archived records are excluded. In-progress goals with zero recorded progress and an imminent or overdue deadline receive a progress prompt. | Derived from existing goals while PathPilot is open. |
+| Interview question bank | 64 original questions across nine categories, searchable by question or tag, with answer reveal, practice and revision flags, and notes. | Versioned server catalog. Per-user notes and markers persist in MongoDB. |
+| Community bookmarks | Saves discussions to the signed-in account. Deleted posts are excluded from the saved view. | Account-scoped MongoDB relationship. |
+| Placement readiness | Shows goal completion, saved-resume basics, self-reported interview practice, application stages, and deadlines. | Computed from existing data. Draft metrics remain browser-local. |
+
+Goal completion is completed non-archived goals divided by all non-archived goals. The status chart includes archived goals as a separate group. Resume basics checks name, email or phone, and any populated content section. Interview coverage uses the number of marked questions divided by the active catalog count per category. Pipeline shares use stage count divided by all tracked applications. Deadline metrics count saved application deadlines and scheduled interview or assessment dates on open applications. Analytics describe preparation activity and do not predict hiring outcomes.
+
+### Optional AI provider setup
+
+Set `HF_API_TOKEN` on the backend with inference access. The default uses Hugging Face HF Inference and `facebook/bart-large-cnn`. Set `HF_SUMMARIZE_URL` to a trusted HTTPS summarization endpoint with the compatible request and response shape if the default is unavailable. Use an endpoint that accepts `inputs` and returns `summary_text`. Provider responses are time- and length-bounded. For the contextual assistant, PathPilot uses only sentences from the selected input in the displayed suggestion. It removes common email, phone and URL formats before sending. Review the text for addresses or identifying details embedded in descriptions. When provider credentials or capacity are unavailable, the editor and local templates remain available. Local automated verification uses a controlled provider stub.
+
+### Data and ownership
+
+The existing User, Goal, CommunityPost and Resume models retain their schemas. No existing records need a migration.
+
+| Collection | Owner and relationships | Index and lifecycle |
+| --- | --- | --- |
+| Application | Required User reference | Owner/update and owner/stage/date indexes. Users create, edit and delete their own records. Dates use UTC midnight to represent calendar days. |
+| InterviewProgress | Required User reference and catalog question ID | Unique owner/question pair. The catalog is shared and does not get duplicated in user records. |
+| Bookmark | Required User and CommunityPost references | Unique owner/post pair, indexed by owner and creation date. Removing a bookmark is idempotent. Bookmarks pointing to deleted posts are hidden on reads. |
+
+The private routes use cookie authentication and database-level ownership filters. Each application list page returns up to 100 records and account-wide stage totals. Deadline previews return up to 12 records per type plus exact upcoming/overdue counts. Bookmark listings page results and omit deleted posts. Provider requests use the existing authenticated per-account rate limit.
+
+Source attribution for the inherited project and the WebRTC tutorial remains in the repository history, the frontend [source credits](Frontend/src/README.md), and the applicable package notices.
 
 ## Verification
 

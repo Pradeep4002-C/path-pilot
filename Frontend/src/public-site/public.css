@@ -1,5 +1,5 @@
 
-/* Public tokens are scoped separately from the workspace's daisyUI theme. */
+/* Shared PathPilot theme tokens. */
 html:has(.pp-site[data-pp-theme="dark"]) { color-scheme: dark; }
 .pp-site {
   --pp-bg: #090b10;
@@ -71,14 +71,7 @@ html:has(.pp-site[data-pp-theme="dark"]) { color-scheme: dark; }
   color-scheme: light;
 }
 .pp-public-main { flex: 1; outline: none; }
-.pp-compat {
-  flex: 1;
-  background: oklch(var(--b1));
-  color: oklch(var(--bc));
-  color-scheme: normal;
-}
 .pp-site :focus-visible { outline: 2px solid var(--pp-focus); outline-offset: 3px; }
-.pp-site .pp-compat :focus-visible { outline-color: hsl(var(--ring)); }
 .pp-site [id] { scroll-margin-top: calc(var(--pp-header-height) + 1rem); }
 .pp-site [hidden] { display: none !important; }
 .pp-site p, .pp-site h1, .pp-site h2, .pp-site h3 { overflow-wrap: anywhere; }

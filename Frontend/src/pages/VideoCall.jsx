@@ -1,29 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  Phone,
-  Video,
-  VideoOff,
-  PhoneOff,
-  Copy,
-  Check,
-  Mic,
-  MicOff,
-  Monitor,
-  MonitorOff,
-  MessageSquare,
-  Users,
-  Hand,
-  Grid3x3,
-  User,
-  Maximize2,
-  Minimize2,
-  Shield,
-  Wifi,
-  WifiOff,
-  Clock,
-  Activity,
-  X,
-} from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from "react";
+import PropTypes from "prop-types";
+import { Check, Copy, Grid3x3, Hand, Maximize2, MessageSquare, Mic, MicOff, Minimize2, Monitor, MonitorOff, PhoneOff, User, Users, Video, VideoOff, X } from "lucide-react";
+import { Button, Feedback, IconButton, LoadingLabel, TextField } from "../public-site/Primitives.jsx";
+import { Badge, Dialog, LoadingState, Page, PageHeading } from "../workspace/WorkspaceUi.jsx";
+import "../VideoCall.css";
 import { socket } from '../lib/socket';
 import { getIceServers } from '../lib/config.js';
 import { useAuthStore } from '../store/useAuthStore';
@@ -53,14 +33,14 @@ const VideoCall = () => {
   const [remoteHandRaised, setRemoteHandRaised] = useState(false);
   const [remoteMuted, setRemoteMuted] = useState(false);
   const [remoteVideoEnabled, setRemoteVideoEnabled] = useState(true);
-  const [isDarkMode, setIsDarkMode] = useState(false);
-  const [isHoveringControls, setIsHoveringControls] = useState(false);
+  const [requestingMedia, setRequestingMedia] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [userName, setUserName] = useState(authUser?.fullName || '');
   const [remoteUser, setRemoteUser] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
 
+  const previewRef = useRef(null);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const containerRef = useRef(null);
@@ -108,13 +88,12 @@ const VideoCall = () => {
   };
 
   useEffect(() => {
-    if (localVideoRef.current && localStream) {
-      localVideoRef.current.srcObject = localStream;
-    }
-  }, [localStream]);
+    if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
+    if (previewRef.current) previewRef.current.srcObject = localStream;
+  }, [localStream, showJoinModal]);
 
   useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
+    if (remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = remoteStream;
     }
   }, [remoteStream]);
@@ -252,6 +231,7 @@ const VideoCall = () => {
     setShowChat(false);
     setShowParticipants(false);
     setChatMessages([]);
+    setNewMessage('');
     setRemoteUser(null);
     setRemoteMuted(false);
     setRemoteVideoEnabled(true);
@@ -660,877 +640,126 @@ const VideoCall = () => {
     }
   };
 
-  const getConnectionIcon = () => {
-    if (connectionQuality === 'excellent') return <Wifi className="w-4 h-4 text-green-500" />;
-    if (connectionQuality === 'fair') return <Activity className="w-4 h-4 text-yellow-500" />;
-    return <WifiOff className="w-4 h-4 text-red-500" />;
-  };
+  const active = ["connecting", "connected", "interrupted"].includes(callStatus) && !showJoinModal;
+  const connected = callStatus === "connected";
+  const starting = showJoinModal && callStatus === "connecting";
+  const name = userName.trim() || authUser?.fullName || "You";
+  const peerName = remoteUser?.fullName || "Peer";
+  const status = connected ? "Connected" : callStatus === "interrupted" ? "Connection interrupted" : active ? "Waiting for your peer" : "Before the call";
+  const mic = { icon: isAudioEnabled ? Mic : MicOff, label: isAudioEnabled ? "Mute" : "Unmute", pressed: !isAudioEnabled, onClick: toggleAudio };
+  const camera = { icon: isVideoEnabled ? Video : VideoOff, label: isVideoEnabled ? "Turn off camera" : "Turn on camera", pressed: !isVideoEnabled, onClick: toggleVideo };
 
-  return (
-    <div 
-      ref={containerRef}
-      className={`min-h-screen transition-colors duration-500 ${
-        isDarkMode ? 'bg-gray-900' : 'bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50'
-      }`}
-    >
-      {/* Modern Header */}
-      <div className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-xl border-b transition-all ${
-        isDarkMode 
-          ? 'bg-gray-900/80 border-gray-800' 
-          : 'bg-white/80 border-gray-200'
-      }`}>
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            {/* Logo */}
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <Video className="w-6 h-6 text-white" />
-                </div>
-                <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white animate-pulse"></div>
-              </div>
-              <div>
-                <h1 className={`text-xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent`}>
-                  PathPilot Video
-                </h1>
-                <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                  Professional Video Conferencing
-                </p>
-              </div>
-            </div>
-
-            {/* Call Info */}
-            {callStatus === 'connected' && (
-              <div className="flex items-center gap-6">
-                <div className="flex items-center gap-2">
-                  {getConnectionIcon()}
-                  <span className={`text-sm font-medium capitalize ${
-                    isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                  }`}>
-                    {connectionQuality}
-                  </span>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  <Clock className={`w-4 h-4 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`} />
-                  <span className={`text-sm font-mono font-medium ${
-                    isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                  }`}>
-                    {formatDuration(callDuration)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Dark Mode Toggle */}
-            <button
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className={`p-2 rounded-xl transition-all ${
-                isDarkMode 
-                  ? 'bg-gray-800 text-yellow-400 hover:bg-gray-700' 
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              {isDarkMode ? '☀️' : '🌙'}
-            </button>
-          </div>
-        </div>
+  return <Page className="pp-meeting-page">
+    <PageHeading label="Practice together" title="Video calls">
+      {active ? "Practice with your peer in a one-to-one meeting." : "Check your camera and microphone, then create or join a peer practice call."}
+    </PageHeading>
+    <div className="pp-meeting" ref={containerRef}>
+      <div className="pp-meeting-header">
+        <div className="pp-row"><span className="pp-feature-icon"><Video size={18} aria-hidden="true" /></span><div>
+          <h2>Peer practice room</h2><span className="pp-muted">{connected ? formatDuration(callDuration) : "One-to-one video"}</span>
+        </div></div>
+        <div className="pp-row" aria-live="polite"><Badge tone={connected ? "success" : callStatus === "interrupted" ? "warning" : "neutral"}>{status}</Badge>
+          {connected && <Badge>Connection: {connectionQuality}</Badge>}</div>
       </div>
-
-      {/* Error Banner */}
-      {error && (
-        <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 animate-slideDown">
-          <div className="bg-red-500 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 max-w-md">
-            <Shield className="w-5 h-5 flex-shrink-0" />
-            <p className="font-medium">{error}</p>
-            <button onClick={() => setError('')} className="ml-auto hover:bg-red-600 p-1 rounded-lg">
-              <Check className="w-5 h-5" />
-            </button>
+      {!showJoinModal && error && <div className="pp-row"><Feedback>{error}</Feedback><Button variant="quiet" onClick={() => setError("")}>Dismiss error</Button></div>}
+      {active && callId && <div className="pp-meeting-code"><div><span>Meeting ID</span><code>{callId}</code></div>
+        <Button variant="secondary" onClick={copyCallId}>{copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}{copied ? "Copied" : "Copy meeting ID"}</Button>
+      </div>}
+      <div className={`pp-meeting-content${active && (showChat || showParticipants) ? " pp-meeting-content--with-panel" : ""}`}>
+        <div className="pp-stack">
+          <div className={`pp-meeting-tiles${active ? " pp-meeting-tiles--active" : ""}${viewMode === "speaker" ? " pp-meeting-tiles--speaker" : ""}`}>
+            <figure className="pp-video-tile pp-video-local">
+              <video ref={localVideoRef} autoPlay muted playsInline aria-label="Your camera" hidden={!localStream || !isVideoEnabled} />
+              {(!localStream || !isVideoEnabled) && <div className="pp-video-fallback"><VideoOff size={26} aria-hidden="true" />
+                <span>{localStream ? "Camera off" : "Camera preview"}</span></div>}
+              <figcaption><strong>{active ? `${name} (you)` : "You"}</strong>{!isAudioEnabled && <MicOff size={16} aria-label="Microphone muted" />}
+                {handRaised && <Hand size={16} aria-label="Hand raised" />}{isScreenSharing && <Monitor size={16} aria-label="Screen sharing" />}</figcaption>
+            </figure>
+            <figure className="pp-video-tile pp-video-peer" hidden={!active}>
+              <video ref={remoteVideoRef} autoPlay playsInline aria-label="Peer video" className={!connected || !remoteVideoEnabled ? "pp-video-audio-only" : undefined} />
+              {(!connected || !remoteVideoEnabled) && <div className="pp-video-fallback"><Users size={26} aria-hidden="true" />
+                <span>{connected ? "Peer camera off" : callStatus === "interrupted" ? "Reconnecting…" : "Waiting for your peer"}</span></div>}
+              <figcaption><strong>{peerName}</strong>{remoteMuted && <MicOff size={16} aria-label="Peer microphone muted" />}
+                {remoteHandRaised && <Hand size={16} aria-label="Peer hand raised" />}</figcaption>
+            </figure>
           </div>
+          {active && <div className="pp-meeting-controls" role="group" aria-label="Meeting controls">
+            <MeetingControl {...mic} /><MeetingControl {...camera} />
+            <MeetingControl icon={isScreenSharing ? MonitorOff : Monitor} label={isScreenSharing ? "Stop sharing" : "Share screen"} pressed={isScreenSharing}
+              disabled={!connected || !navigator.mediaDevices?.getDisplayMedia} onClick={toggleScreenShare} />
+            <MeetingControl icon={MessageSquare} label="Chat" pressed={showChat} onClick={() => setShowChat(!showChat)} />
+            <MeetingControl icon={Users} label="Participants" pressed={showParticipants} onClick={() => setShowParticipants(!showParticipants)} />
+            <MeetingControl icon={Hand} label={handRaised ? "Lower hand" : "Raise hand"} pressed={handRaised} onClick={toggleHandRaise} />
+            <MeetingControl icon={viewMode === "grid" ? Grid3x3 : User} label={viewMode === "grid" ? "Speaker view" : "Grid view"} onClick={() => setViewMode(viewMode === "grid" ? "speaker" : "grid")} />
+            {document.fullscreenEnabled && <MeetingControl icon={isFullscreen ? Minimize2 : Maximize2} label={isFullscreen ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen} />}
+            <MeetingControl icon={PhoneOff} label="Leave call" danger onClick={() => endCall()} />
+          </div>}
         </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="pt-24 pb-28 px-4 max-w-7xl mx-auto">
-        {/* Video Grid */}
-        <div className={`relative ${
-          viewMode === 'grid' 
-            ? 'grid grid-cols-1 lg:grid-cols-2 gap-6' 
-            : 'flex flex-col gap-4'
-        }`}>
-          {/* Remote Video (Main) */}
-          <div className={`relative group ${
-            viewMode === 'speaker' ? 'order-1' : ''
-          } ${
-            callStatus === 'connected' && viewMode === 'speaker' 
-              ? 'lg:col-span-2 aspect-video' 
-              : 'aspect-video'
-          }`}>
-            <div className={`relative w-full h-full rounded-3xl overflow-hidden shadow-2xl border-4 transition-all ${
-              callStatus === 'connected'
-                ? 'border-green-500 ring-4 ring-green-500/30'
-                : isDarkMode
-                ? 'border-gray-800'
-                : 'border-gray-200'
-            }`}>
-              <video
-                ref={remoteVideoRef}
-                autoPlay
-                playsInline
-                className={`w-full h-full object-cover ${
-                  !remoteStream || callStatus !== 'connected' || !remoteVideoEnabled ? 'hidden' : ''
-                }`}
-              />
-              
-              {/* Remote Video Placeholder */}
-              {(!remoteStream || callStatus !== 'connected' || !remoteVideoEnabled) && (
-                <div className={`absolute inset-0 flex flex-col items-center justify-center ${
-                  isDarkMode 
-                    ? 'bg-gradient-to-br from-gray-800 to-gray-900' 
-                    : 'bg-gradient-to-br from-gray-100 to-gray-200'
-                }`}>
-                  <div className="relative">
-                    <div className={`w-32 h-32 rounded-full flex items-center justify-center ${
-                      isDarkMode ? 'bg-gray-700' : 'bg-white'
-                    } shadow-xl`}>
-                      <User className={`w-16 h-16 ${
-                        isDarkMode ? 'text-gray-500' : 'text-gray-400'
-                      }`} />
-                    </div>
-                    {callStatus === 'connecting' && (
-                      <div className="absolute inset-0 rounded-full border-4 border-blue-500 border-t-transparent animate-spin"></div>
-                    )}
-                  </div>
-                  <p className={`mt-6 text-xl font-semibold ${
-                    isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                  }`}>
-                    {callStatus === 'connected' && !remoteVideoEnabled
-                      ? 'Camera Off'
-                      : callStatus === 'connecting'
-                      ? 'Connecting...'
-                      : 'Waiting for participant'}
-                  </p>
-                  {callStatus === 'connecting' && (
-                    <div className="flex gap-2 mt-4">
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Remote User Info Overlay */}
-              {callStatus === 'connected' && (
-                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity">
-                  <div className="flex items-center gap-3 backdrop-blur-xl bg-black/50 px-4 py-3 rounded-xl">
-                    <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center">
-                      <span className="text-white font-bold">{(remoteUser?.fullName || 'R').charAt(0).toUpperCase()}</span>
-                    </div>
-                    <div>
-                      <p className="text-white font-semibold">{remoteUser?.fullName || 'Remote User'}</p>
-                      <div className="flex items-center gap-2">
-                        {remoteMuted ? (
-                          <MicOff className="w-3 h-3 text-red-400" />
-                        ) : (
-                          <Mic className="w-3 h-3 text-green-400" />
-                        )}
-                        <span className="text-xs text-gray-300">
-                          {remoteMuted ? 'Muted' : 'Speaking'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {remoteHandRaised && (
-                    <div className="backdrop-blur-xl bg-yellow-500/90 px-4 py-3 rounded-xl flex items-center gap-2 animate-bounce">
-                      <Hand className="w-5 h-5 text-white" />
-                      <span className="text-white font-semibold">Hand Raised</span>
-                    </div>
-                  )}
-                </div>
-              )}
+        {active && (showChat || showParticipants) && <aside className="pp-meeting-panel">
+          <div className="pp-panel-heading"><h2>{showChat ? "Meeting chat" : "Participants"}</h2>
+            <IconButton aria-label={showChat ? "Close chat" : "Close participants"}
+              onClick={() => { setShowChat(false); setShowParticipants(false); }}><X size={18} aria-hidden="true" /></IconButton></div>
+          {showChat ? <>
+            <div className="pp-meeting-messages" role="log" aria-label="Meeting messages" tabIndex={0}>
+              {chatMessages.length ? <ul>{chatMessages.map((message) => <li key={message.id}>
+                <div><strong>{message.self ? "You" : message.sender}</strong><small>{message.timestamp}</small></div><p>{message.text}</p>
+              </li>)}</ul> : <p className="pp-muted">No messages yet.</p>}
             </div>
-          </div>
-
-          {/* Local Video (Picture-in-Picture) */}
-          <div className={`relative group ${
-            viewMode === 'speaker' 
-              ? 'order-2 w-64 aspect-video' 
-              : 'aspect-video'
-          }`}>
-            <div className={`relative w-full h-full rounded-3xl overflow-hidden shadow-2xl border-4 transition-all ${
-              localStream
-                ? isDarkMode
-                  ? 'border-purple-600 ring-4 ring-purple-600/30'
-                  : 'border-blue-500 ring-4 ring-blue-500/30'
-                : isDarkMode
-                ? 'border-gray-800'
-                : 'border-gray-200'
-            }`}>
-              <video
-                ref={localVideoRef}
-                autoPlay
-                playsInline
-                muted
-                className={`w-full h-full object-cover ${
-                  !localStream || !isVideoEnabled ? 'hidden' : ''
-                } ${isScreenSharing ? 'scale-75' : ''}`}
-              />
-
-              {/* Local Video Placeholder / Camera Off */}
-              {(!localStream || !isVideoEnabled) && (
-                <div className={`absolute inset-0 flex flex-col items-center justify-center ${
-                  isDarkMode 
-                    ? 'bg-gradient-to-br from-gray-800 to-gray-900' 
-                    : 'bg-gradient-to-br from-blue-100 to-purple-100'
-                }`}>
-                  <div className={`w-24 h-24 rounded-full flex items-center justify-center ${
-                    isDarkMode ? 'bg-gray-700' : 'bg-white'
-                  } shadow-xl`}>
-                    {!isVideoEnabled ? (
-                      <VideoOff className={`w-12 h-12 ${
-                        isDarkMode ? 'text-gray-500' : 'text-gray-400'
-                      }`} />
-                    ) : (
-                      <User className={`w-12 h-12 ${
-                        isDarkMode ? 'text-gray-500' : 'text-gray-400'
-                      }`} />
-                    )}
-                  </div>
-                  <p className={`mt-4 text-lg font-semibold ${
-                    isDarkMode ? 'text-gray-300' : 'text-gray-700'
-                  }`}>
-                    {!isVideoEnabled ? 'Camera Off' : 'You'}
-                  </p>
-                </div>
-              )}
-
-              {/* Local User Info */}
-              {localStream && (
-                <div className="absolute bottom-3 left-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <div className="backdrop-blur-xl bg-black/50 px-3 py-2 rounded-lg flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                        <span className="text-white font-bold text-sm">Y</span>
-                      </div>
-                      <span className="text-white font-medium text-sm">You</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {!isAudioEnabled && (
-                        <MicOff className="w-4 h-4 text-red-400" />
-                      )}
-                      {!isVideoEnabled && (
-                        <VideoOff className="w-4 h-4 text-red-400" />
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Screen Sharing Indicator */}
-              {isScreenSharing && (
-                <div className="absolute top-3 right-3">
-                  <div className="backdrop-blur-xl bg-green-500/90 px-3 py-1 rounded-lg flex items-center gap-2">
-                    <Monitor className="w-4 h-4 text-white" />
-                    <span className="text-white font-semibold text-xs">Sharing</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Call ID Display */}
-        {callId && (callStatus === 'connecting' || callStatus === 'connected' || callStatus === 'interrupted') && (
-          <div className="mt-6 flex justify-center">
-            <div className={`backdrop-blur-xl border-2 rounded-2xl px-6 py-4 shadow-2xl ${
-              isDarkMode 
-                ? 'bg-gray-800/80 border-gray-700' 
-                : 'bg-white/80 border-gray-200'
-            }`}>
-              <div className="flex items-center gap-4">
-                <div>
-                  <p className={`text-xs font-medium mb-1 ${
-                    isDarkMode ? 'text-gray-400' : 'text-gray-500'
-                  }`}>
-                    Meeting ID
-                  </p>
-                  <p className={`font-mono text-lg font-bold ${
-                    isDarkMode ? 'text-white' : 'text-gray-900'
-                  }`}>
-                    {callId}
-                  </p>
-                </div>
-                <button
-                  onClick={copyCallId}
-                  className={`p-3 rounded-xl transition-all transform hover:scale-105 ${
-                    copied
-                      ? 'bg-green-500 text-white'
-                      : isDarkMode
-                      ? 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                  title="Copy Meeting ID"
-                >
-                  {copied ? (
-                    <Check className="w-5 h-5" />
-                  ) : (
-                    <Copy className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+            <form className="pp-stack" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+              <TextField id="meeting-message" label="Message" value={newMessage} onChange={(event) => setNewMessage(event.target.value)} maxLength={2000} />
+              <Button type="submit" variant="secondary" disabled={!newMessage.trim() || !connected}>Send message</Button>
+            </form>
+          </> : null}
+          {showParticipants && <ul className="pp-work-list" aria-label="Participants">
+            <li><strong>{name} (you)</strong><p className="pp-muted">{isAudioEnabled ? "Mic on" : "Muted"} · {isVideoEnabled ? "Camera on" : "Camera off"}{handRaised ? " · Hand raised" : ""}</p></li>
+            {remoteUser && <li><strong>{peerName}</strong><p className="pp-muted">{remoteMuted ? "Muted" : "Mic on"} · {remoteVideoEnabled ? "Camera on" : "Camera off"}{remoteHandRaised ? " · Hand raised" : ""}</p></li>}
+          </ul>}
+        </aside>}
       </div>
-
-      {/* Floating Control Bar */}
-      <div
-        className="fixed inset-x-2 bottom-3 z-50 flex justify-center pointer-events-none sm:bottom-6"
-        onMouseEnter={() => setIsHoveringControls(true)}
-        onMouseLeave={() => setIsHoveringControls(false)}
-      >
-        <div className={`pointer-events-auto max-w-full backdrop-blur-2xl border-2 rounded-3xl shadow-2xl transition-all transform ${
-          isDarkMode 
-            ? 'bg-gray-900/95 border-gray-800' 
-            : 'bg-white/95 border-gray-200'
-        } ${isHoveringControls ? 'sm:scale-105' : 'scale-100'}`}>
-          <div className="p-2 sm:px-6 sm:py-4">
-            {/* Pre-Call Controls */}
-            {callStatus === 'idle' && (
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={startWebcam}
-                  className="group relative px-8 py-4 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 text-white rounded-2xl font-bold text-lg shadow-xl hover:shadow-2xl transition-all transform hover:scale-105 flex items-center gap-3"
-                >
-                  <Video className="w-6 h-6" />
-                  <span>Join or Start Meeting</span>
-                  <div className="absolute inset-0 bg-white/20 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                </button>
-              </div>
-            )}
-
-            {/* Ready to Call Controls */}
-            {callStatus === 'ready' && !showJoinModal && (
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setShowJoinModal(true)}
-                  className="px-6 py-3 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-105 flex items-center gap-2"
-                >
-                  <Phone className="w-5 h-5" />
-                  <span>Start New Call</span>
-                </button>
-                
-                <div className={`h-12 w-px ${isDarkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
-                
-                <button
-                  onClick={() => setShowJoinModal(true)}
-                  className={`px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-105 flex items-center gap-2 ${
-                    isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                >
-                  <Users className="w-5 h-5" />
-                  <span>Join with ID</span>
-                </button>
-              </div>
-            )}
-
-            {/* Active Call Controls */}
-            {(callStatus === 'connecting' || callStatus === 'connected' || callStatus === 'interrupted') && (
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                {/* Microphone */}
-                <button
-                  onClick={toggleAudio}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    isAudioEnabled
-                      ? isDarkMode
-                        ? 'bg-gray-800 text-white hover:bg-gray-700'
-                        : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                      : 'bg-red-500 text-white hover:bg-red-600'
-                  }`}
-                  title={isAudioEnabled ? 'Mute' : 'Unmute'}
-                >
-                  {isAudioEnabled ? (
-                    <Mic className="w-6 h-6" />
-                  ) : (
-                    <MicOff className="w-6 h-6" />
-                  )}
-                </button>
-
-                {/* Camera */}
-                <button
-                  onClick={toggleVideo}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    isVideoEnabled
-                      ? isDarkMode
-                        ? 'bg-gray-800 text-white hover:bg-gray-700'
-                        : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                      : 'bg-red-500 text-white hover:bg-red-600'
-                  }`}
-                  title={isVideoEnabled ? 'Turn off camera' : 'Turn on camera'}
-                >
-                  {isVideoEnabled ? (
-                    <Video className="w-6 h-6" />
-                  ) : (
-                    <VideoOff className="w-6 h-6" />
-                  )}
-                </button>
-
-                {/* Screen Share */}
-                <button
-                  onClick={toggleScreenShare}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    isScreenSharing
-                      ? 'bg-blue-500 text-white hover:bg-blue-600'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title={isScreenSharing ? 'Stop sharing' : 'Share screen'}
-                >
-                  {isScreenSharing ? (
-                    <MonitorOff className="w-6 h-6" />
-                  ) : (
-                    <Monitor className="w-6 h-6" />
-                  )}
-                </button>
-
-                <div className={`h-12 w-px ${isDarkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
-
-                {/* Hand Raise */}
-                <button
-                  onClick={toggleHandRaise}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    handRaised
-                      ? 'bg-yellow-500 text-white hover:bg-yellow-600 animate-bounce'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title="Raise hand" aria-pressed={handRaised}
-                >
-                  <Hand className="w-6 h-6" />
-                </button>
-
-                {/* Chat */}
-                <button
-                  onClick={() => setShowChat(!showChat)}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 relative ${
-                    showChat
-                      ? 'bg-blue-500 text-white'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title="Chat" aria-expanded={showChat}
-                >
-                  <MessageSquare className="w-6 h-6" />
-                  {chatMessages.length > 0 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold">
-                      {chatMessages.length}
-                    </div>
-                  )}
-                </button>
-
-                {/* Participants */}
-                <button
-                  onClick={() => setShowParticipants(!showParticipants)}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    showParticipants
-                      ? 'bg-blue-500 text-white'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title="Participants" aria-expanded={showParticipants}
-                >
-                  <Users className="w-6 h-6" />
-                </button>
-
-                {/* View Mode */}
-                <button
-                  onClick={() => setViewMode(viewMode === 'grid' ? 'speaker' : 'grid')}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title="Change layout"
-                >
-                  <Grid3x3 className="w-6 h-6" />
-                </button>
-
-                {/* Fullscreen */}
-                <button
-                  onClick={toggleFullscreen}
-                  className={`p-2 sm:p-4 rounded-2xl transition-all transform hover:scale-110 ${
-                    isDarkMode
-                      ? 'bg-gray-800 text-white hover:bg-gray-700'
-                      : 'bg-gray-100 text-gray-900 hover:bg-gray-200'
-                  }`}
-                  title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="w-6 h-6" />
-                  ) : (
-                    <Maximize2 className="w-6 h-6" />
-                  )}
-                </button>
-
-                {/* End Call */}
-                <button
-                  onClick={() => endCall()}
-                  className="p-4 bg-red-500 text-white rounded-2xl hover:bg-red-600 transition-all transform hover:scale-110 shadow-xl hover:shadow-2xl"
-                  title="Leave call"
-                >
-                  <PhoneOff className="w-6 h-6" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Join Modal */}
-      {showJoinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn">
-          <div role="dialog" aria-modal="true" aria-labelledby="meeting-title" tabIndex={-1}
-            ref={(node) => { if (node && !node.contains(document.activeElement)) node.focus(); }}
-            onKeyDown={(event) => { if (event.key === "Escape") endCall(); }}
-            className={`w-full max-w-md max-h-full overflow-y-auto rounded-3xl shadow-2xl p-4 sm:p-8 ${
-            isDarkMode ? 'bg-gray-900 border-2 border-gray-800' : 'bg-white'
-          }`}>
-            <div className="text-center mb-6">
-              <div className="inline-block p-4 bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 rounded-2xl mb-4">
-                <Video className="w-8 h-8 text-white" />
-              </div>
-              <h2 id="meeting-title" className={`text-2xl font-bold mb-2 ${
-                isDarkMode ? 'text-white' : 'text-gray-900'
-              }`}>
-                Join Meeting
-              </h2>
-              <p className={`${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                Start a new call or join an existing one
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <input
-                type="text"
-                aria-label="Local display name" placeholder="Local display name"
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                  isDarkMode
-                    ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500'
-                    : 'bg-gray-50 border-gray-200 text-gray-900'
-                }`}
-              />
-
-              <div className="relative">
-                <input
-                  type="text"
-                  aria-label="Meeting ID" placeholder="Meeting ID (to join existing call)"
-                  value={callId}
-                  onChange={(e) => setCallId(e.target.value)}
-                  className={`w-full px-4 py-3 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                    isDarkMode
-                      ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500'
-                      : 'bg-gray-50 border-gray-200 text-gray-900'
-                  }`}
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  onClick={createCall}
-                  className="flex-1 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
-                >
-                  Start New Call
-                </button>
-                <button
-                  onClick={answerCall}
-                  disabled={!callId}
-                  className="flex-1 py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Join Call
-                </button>
-              </div>
-
-              <button
-                onClick={() => endCall()}
-                className={`w-full py-3 rounded-xl font-medium transition-all ${
-                  isDarkMode
-                    ? 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Chat Panel */}
-      {showChat && (
-        <div className={`fixed right-2 sm:right-6 bottom-28 w-[min(24rem,calc(100vw-1rem))] h-[min(500px,calc(100dvh-10rem))] rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
-          isDarkMode 
-            ? 'bg-gray-900/95 border-gray-800' 
-            : 'bg-white/95 border-gray-200'
-        } backdrop-blur-xl`}>
-          <div className={`p-4 border-b-2 ${
-            isDarkMode ? 'border-gray-800' : 'border-gray-200'
-          }`}>
-            <div className="flex items-center justify-between">
-              <h3 className={`font-bold text-lg ${
-                isDarkMode ? 'text-white' : 'text-gray-900'
-              }`}>
-                Chat
-              </h3>
-              <button
-                type="button" aria-label="Close chat" onClick={() => setShowChat(false)}
-                className={`p-2 rounded-lg transition-all ${
-                  isDarkMode
-                    ? 'hover:bg-gray-800 text-gray-400'
-                    : 'hover:bg-gray-100 text-gray-600'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col h-[calc(100%-130px)] p-4 overflow-y-auto space-y-3">
-            {chatMessages.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center">
-                <MessageSquare className={`w-16 h-16 mb-3 ${
-                  isDarkMode ? 'text-gray-700' : 'text-gray-300'
-                }`} />
-                <p className={`text-center ${
-                  isDarkMode ? 'text-gray-500' : 'text-gray-500'
-                }`}>
-                  No messages yet.<br />Start the conversation!
-                </p>
-              </div>
-            ) : (
-              chatMessages.map((msg) => (
-                <div key={msg.id} className="animate-slideIn">
-                  <div className={`p-3 rounded-2xl ${
-                    msg.self
-                      ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white ml-auto max-w-[80%]'
-                      : isDarkMode
-                      ? 'bg-gray-800 text-white max-w-[80%]'
-                      : 'bg-gray-100 text-gray-900 max-w-[80%]'
-                  }`}>
-                    <p className="text-sm font-medium mb-1">{msg.sender}</p>
-                    <p className="text-sm">{msg.text}</p>
-                    <p className={`text-xs mt-1 ${
-                      msg.self
-                        ? 'text-blue-100'
-                        : isDarkMode
-                        ? 'text-gray-500'
-                        : 'text-gray-500'
-                    }`}>
-                      {msg.timestamp}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className={`p-4 border-t-2 ${
-            isDarkMode ? 'border-gray-800' : 'border-gray-200'
-          }`}>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                aria-label="Chat message" maxLength={2000} placeholder="Type a message..."
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) sendMessage(); }}
-                className={`min-w-0 flex-1 px-4 py-2 rounded-xl border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all ${
-                  isDarkMode
-                    ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500'
-                    : 'bg-gray-50 border-gray-200 text-gray-900'
-                }`}
-              />
-              <button
-                onClick={sendMessage}
-                disabled={!newMessage.trim()}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Send
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Participants Panel */}
-      {showParticipants && (
-        <div className={`fixed right-2 sm:right-6 bottom-28 w-[min(20rem,calc(100vw-1rem))] rounded-3xl shadow-2xl border-2 overflow-hidden animate-slideInRight ${
-          isDarkMode 
-            ? 'bg-gray-900/95 border-gray-800' 
-            : 'bg-white/95 border-gray-200'
-        } backdrop-blur-xl`}>
-          <div className={`p-4 border-b-2 ${
-            isDarkMode ? 'border-gray-800' : 'border-gray-200'
-          }`}>
-            <div className="flex items-center justify-between">
-              <h3 className={`font-bold text-lg ${
-                isDarkMode ? 'text-white' : 'text-gray-900'
-              }`}>
-                Participants ({callStatus === 'connected' ? 2 : 1})
-              </h3>
-              <button
-                type="button" aria-label="Close participants" onClick={() => setShowParticipants(false)}
-                className={`p-2 rounded-lg transition-all ${
-                  isDarkMode
-                    ? 'hover:bg-gray-800 text-gray-400'
-                    : 'hover:bg-gray-100 text-gray-600'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="p-4 space-y-3 max-h-96 overflow-y-auto">
-            {/* You */}
-            <div className={`p-4 rounded-2xl transition-all ${
-              isDarkMode ? 'bg-gray-800 hover:bg-gray-700' : 'bg-gray-50 hover:bg-gray-100'
-            }`}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <span className="text-white font-bold">Y</span>
-                </div>
-                <div className="flex-1">
-                  <p className={`font-semibold ${
-                    isDarkMode ? 'text-white' : 'text-gray-900'
-                  }`}>
-                    {userName || authUser?.fullName || 'You'} (Host)
-                  </p>
-                  <div className="flex items-center gap-2 mt-1">
-                    {isAudioEnabled ? (
-                      <Mic className="w-3 h-3 text-green-500" />
-                    ) : (
-                      <MicOff className="w-3 h-3 text-red-500" />
-                    )}
-                    {isVideoEnabled ? (
-                      <Video className="w-3 h-3 text-green-500" />
-                    ) : (
-                      <VideoOff className="w-3 h-3 text-red-500" />
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Remote User */}
-            {callStatus === 'connected' && (
-              <div className={`p-4 rounded-2xl transition-all ${
-                isDarkMode ? 'bg-gray-800 hover:bg-gray-700' : 'bg-gray-50 hover:bg-gray-100'
-              }`}>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center">
-                    <span className="text-white font-bold">{(remoteUser?.fullName || 'R').charAt(0).toUpperCase()}</span>
-                  </div>
-                  <div className="flex-1">
-                    <p className={`font-semibold ${
-                      isDarkMode ? 'text-white' : 'text-gray-900'
-                    }`}>
-                      {remoteUser?.fullName || 'Remote User'}
-                    </p>
-                    <div className="flex items-center gap-2 mt-1">
-                      {!remoteMuted ? (
-                        <Mic className="w-3 h-3 text-green-500" />
-                      ) : (
-                        <MicOff className="w-3 h-3 text-red-500" />
-                      )}
-                      {remoteVideoEnabled ? (
-                        <Video className="w-3 h-3 text-green-500" />
-                      ) : (
-                        <VideoOff className="w-3 h-3 text-red-500" />
-                      )}
-                    </div>
-                  </div>
-                  {remoteHandRaised && (
-                    <Hand className="w-5 h-5 text-yellow-500 animate-bounce" />
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            transform: translate(-50%, -20px);
-          }
-          to {
-            opacity: 1;
-            transform: translate(-50%, 0);
-          }
-        }
-
-        @keyframes slideInRight {
-          from {
-            opacity: 0;
-            transform: translateX(100%);
-          }
-          to {
-            opacity: 1;
-            transform: translateX(0);
-          }
-        }
-
-        @keyframes slideIn {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .animate-fadeIn {
-          animation: fadeIn 0.3s ease-out;
-        }
-
-        .animate-slideDown {
-          animation: slideDown 0.3s ease-out;
-        }
-
-        .animate-slideInRight {
-          animation: slideInRight 0.3s ease-out;
-        }
-
-        .animate-slideIn {
-          animation: slideIn 0.3s ease-out;
-        }
-
-        video {
-          transform: scaleX(-1);
-        }
-      `}</style>
+      {!active && <div className="pp-meeting-intro">
+        <div><strong>Check your devices</strong><p className="pp-muted">Allow camera and microphone access to preview and turn either device off before joining.</p></div>
+        <Button onClick={async () => {
+          setRequestingMedia(true);
+          try { await startWebcam(); } finally { setRequestingMedia(false); }
+        }} disabled={requestingMedia || showJoinModal}>
+          {requestingMedia ? <LoadingLabel>Requesting devices…</LoadingLabel> : <><Video size={17} aria-hidden="true" /> Join or Start Meeting</>}
+        </Button>
+      </div>}
     </div>
-  );
+    <Dialog open={showJoinModal} title="Join or start a call" onDismiss={() => endCall()} busy={starting}>
+      <form className="pp-stack" onSubmit={(event) => { event.preventDefault(); answerCall(); }}>
+        <div className="pp-video-tile pp-video-preview">
+          <video ref={previewRef} autoPlay muted playsInline aria-label="Device preview" hidden={!isVideoEnabled} />
+          {!isVideoEnabled && <div className="pp-video-fallback"><VideoOff size={24} aria-hidden="true" />Camera off</div>}
+        </div>
+        <div className="pp-row" role="group" aria-label="Device controls">
+          <MeetingControl {...mic} disabled={starting} /><MeetingControl {...camera} disabled={starting} />
+        </div>
+        <TextField id="meeting-display-name" label="Local display name" value={userName} maxLength={80}
+          onChange={(event) => setUserName(event.target.value)} disabled={starting} />
+        <TextField id="meeting-id" label="Meeting ID" hint="Enter a meeting ID to join a call someone else started." value={callId}
+          onChange={(event) => setCallId(event.target.value)} disabled={starting} spellCheck={false} autoComplete="off" />
+        <Feedback>{error}</Feedback>
+        {starting && <LoadingState>Connecting to the meeting…</LoadingState>}
+        <div className="pp-dialog-actions">
+          <Button variant="secondary" onClick={() => endCall()} disabled={starting}>Cancel</Button>
+          <Button variant="secondary" type="submit" disabled={starting || !callId.trim()}>Join call</Button>
+          <Button onClick={createCall} disabled={starting}>Start New Call</Button>
+        </div>
+      </form>
+    </Dialog>
+  </Page>;
+};
+
+function MeetingControl({ icon: Icon, label, pressed, danger, disabled, onClick }) {
+  return <button type="button" className={`pp-meeting-control${danger ? " pp-meeting-control--danger" : ""}`}
+    title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <Icon size={18} aria-hidden="true" /><span>{label}</span>
+  </button>;
+}
+MeetingControl.propTypes = {
+  icon: PropTypes.elementType.isRequired, label: PropTypes.string.isRequired, pressed: PropTypes.bool,
+  danger: PropTypes.bool, disabled: PropTypes.bool, onClick: PropTypes.func.isRequired,
 };
 
 export default VideoCall;

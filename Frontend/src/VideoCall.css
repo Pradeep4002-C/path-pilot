@@ -1,217 +1,51 @@
-/* VideoCall.css */
-:root {
-    --primary-color: #4f46e5;
-    --primary-hover: #4338ca;
-    --secondary-color: #3b82f6;
-    --danger-color: #ef4444;
-    --danger-hover: #dc2626;
-    --background-color: #f3f4f6;
-    --card-color: #ffffff;
-    --text-color: #1f2937;
-    --text-light: #6b7280;
-    --border-color: #e5e7eb;
-    --success-color: #10b981;
-  }
-  
-  .video-call-container {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 2rem;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    color: var(--text-color);
-  }
-  
-  .app-title {
-    text-align: center;
-    margin-bottom: 2rem;
-    font-size: 2.5rem;
-    font-weight: 700;
-    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-  
-  .error-message {
-    background-color: rgba(239, 68, 68, 0.1);
-    border-left: 4px solid var(--danger-color);
-    padding: 1rem;
-    margin-bottom: 1.5rem;
-    border-radius: 0.375rem;
-    color: var(--danger-color);
-  }
-  
-  .video-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-    margin-bottom: 2rem;
-  }
-  
-  @media (max-width: 768px) {
-    .video-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-  
-  .video-wrapper {
-    position: relative;
-    border-radius: 1rem;
-    overflow: hidden;
-    aspect-ratio: 16/9;
-    background-color: #111827;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  }
-  
-  .video-element {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  
-  .video-placeholder {
-    background-color: #111827;
-  }
-  
-  .video-placeholder-text {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    color: #9ca3af;
-    font-size: 1.125rem;
-    font-weight: 500;
-  }
-  
-  .video-off-indicator {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background-color: rgba(0, 0, 0, 0.7);
-    color: white;
-    padding: 0.5rem 1rem;
-    border-radius: 0.375rem;
-    font-weight: 500;
-  }
-  
-  .controls-container {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    margin-top: 2rem;
-  }
-  
-  .control-button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1.5rem;
-    border-radius: 0.5rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border: none;
-    background-color: #f3f4f6;
-    color: var(--text-color);
-  }
-  
-  .control-button:hover {
-    background-color: #e5e7eb;
-  }
-  
-  .control-button.primary {
-    background-color: var(--primary-color);
-    color: white;
-  }
-  
-  .control-button.primary:hover {
-    background-color: var(--primary-hover);
-  }
-  
-  .control-button.secondary {
-    background-color: var(--secondary-color);
-    color: white;
-  }
-  
-  .control-button.secondary:hover {
-    background-color: #2563eb;
-  }
-  
-  .control-button.danger {
-    background-color: var(--danger-color);
-    color: white;
-  }
-  
-  .control-button.danger:hover {
-    background-color: var(--danger-hover);
-  }
-  
-  .call-id-container {
-    display: flex;
-    gap: 0.75rem;
-  }
-  
-  .call-id-input {
-    flex: 1;
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--border-color);
-    font-size: 1rem;
-    outline: none;
-    transition: border-color 0.2s;
-  }
-  
-  .call-id-input:focus {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.2);
-  }
-  
-  .call-status {
-    text-align: center;
-    font-weight: 500;
-    color: var(--primary-color);
-    margin-bottom: 1rem;
-  }
-  
-  .active-call-controls {
-    display: flex;
-    justify-content: center;
-    gap: 1rem;
-  }
-  
-  .call-id-display {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    margin-top: 1rem;
-    padding: 0.75rem;
-    background-color: var(--background-color);
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    color: var(--text-light);
-  }
-  
-  .copy-button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-light);
-    padding: 0.25rem;
-    border-radius: 0.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s;
-  }
-  
-  .copy-button:hover {
-    background-color: rgba(0, 0, 0, 0.05);
-    color: var(--primary-color);
-  }
-  
-  .copy-button svg {
-    stroke-width: 2px;
-  }
+.pp-meeting { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: clamp(.7rem, 2.3vw, 1.35rem); border: 1px solid var(--pp-border); border-radius: var(--pp-radius-lg); background: var(--pp-surface); min-width: 0; }
+.pp-meeting:fullscreen { padding: 1rem; overflow: auto; align-content: start; }
+.pp-meeting-header, .pp-meeting-intro, .pp-meeting-code { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.pp-meeting-header h2 { font-size: 1.04rem; font-weight: 720; }
+.pp-meeting-header .pp-muted { font-size: .86rem; }
+.pp-meeting-code { padding: .65rem .7rem; border: 1px solid var(--pp-border); border-radius: var(--pp-radius); background: var(--pp-bg); }
+.pp-meeting-code > div { min-width: 0; }
+.pp-meeting-code span, .pp-meeting-code code { display: block; }
+.pp-meeting-code span { color: var(--pp-secondary); font-size: .82rem; }
+.pp-meeting-code code { overflow-wrap: anywhere; }
+.pp-meeting-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; align-items: start; }
+.pp-meeting-tiles { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .45rem; }
+.pp-meeting-tiles--active { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pp-video-tile {
+  position: relative; display: grid; place-items: center; overflow: hidden; width: 100%; min-width: 0; min-height: 115px;
+  aspect-ratio: 16 / 10; border: 1px solid #354257; border-radius: var(--pp-radius); background: #151d2a; color: #e5eaf3;
+}
+.pp-video-tile[hidden], .pp-video-tile video[hidden] { display: none; }
+.pp-video-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.pp-video-tile video.pp-video-audio-only { opacity: 0; }
+.pp-video-local video { transform: scaleX(-1); }
+.pp-meeting-tiles:not(.pp-meeting-tiles--active) .pp-video-local { min-height: 128px; max-height: 23rem; aspect-ratio: 16 / 8; }
+.pp-video-preview { max-height: 12rem; }
+.pp-video-preview video { transform: scaleX(-1); }
+.pp-video-fallback { display: grid; justify-items: center; gap: .4rem; padding: .25rem .35rem 1.55rem; text-align: center; font-size: .81rem; }
+.pp-video-tile figcaption {
+  position: absolute; left: .3rem; bottom: .3rem; display: flex; align-items: center; gap: .25rem;
+  max-width: calc(100% - .6rem); padding: .2rem .38rem; border-radius: .3rem; background: #101624; font-size: .8rem;
+}
+.pp-video-tile figcaption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-video-tile figcaption svg { flex: none; }
+.pp-meeting-tiles--active.pp-meeting-tiles--speaker { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: end; }
+.pp-meeting-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .32rem; }
+.pp-meeting-control {
+  display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: .25rem; min-width: 53px; min-height: 50px;
+  max-width: 6.2rem; padding: .3rem .42rem; border: 1px solid var(--pp-field-border); border-radius: var(--pp-radius);
+  font-size: .73rem; line-height: 1.18; text-align: center;
+}
+.pp-meeting-control:hover { background: var(--pp-work-control-hover); }
+.pp-meeting-control[aria-pressed="true"] { border-color: var(--pp-accent); color: var(--pp-accent); background: var(--pp-active); }
+.pp-meeting-control:disabled { opacity: .53; cursor: not-allowed; }
+.pp-meeting-control--danger { color: var(--pp-error); border-color: var(--pp-error); background: var(--pp-error-surface); }
+.pp-meeting-panel { min-width: 0; background: var(--pp-bg); padding: .7rem; border: 1px solid var(--pp-border); border-radius: var(--pp-radius); overflow-wrap: anywhere; }
+.pp-meeting-panel .pp-panel-heading { align-items: center; }
+.pp-meeting-messages { max-height: 14rem; overflow: auto; margin-bottom: .75rem; padding: .55rem; border: 1px solid var(--pp-border); border-radius: var(--pp-radius); }
+.pp-meeting-messages li > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem; }
+.pp-meeting-messages small { color: var(--pp-muted); }
+.pp-meeting-messages li + li { border-top: 1px solid var(--pp-border); margin-top: .45rem; padding-top: .45rem; }
+@media (min-width: 80rem) {
+  .pp-meeting-content--with-panel { grid-template-columns: minmax(0, 1fr) minmax(13rem, .45fr); }
+}
