@@ -1,110 +1,61 @@
-import { useState } from "react";
-import { Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
-import { useAuthStore } from "../store/useAuthStore.js";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import AuthLayout from "../public-site/AuthLayout.jsx";
+import { Button, Feedback, LoadingLabel, PasswordField, TextField } from "../public-site/Primitives.jsx";
+import { useAuthStore } from "../store/useAuthStore.js";
 
-const LoginPage = () => {
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-  const { login, isLoggingIn, sessionExpired } = useAuthStore();
+export default function LoginPage() {
   const { state } = useLocation();
+  const login = useAuthStore((store) => store.login);
+  const pending = useAuthStore((store) => store.isLoggingIn);
+  const serverError = useAuthStore((store) => store.loginError);
+  const sessionExpired = useAuthStore((store) => store.sessionExpired);
+  const clearError = useAuthStore((store) => store.clearAuthFormError);
+  const [fields, setFields] = useState({ email: "", password: "" });
+  const [errors, setErrors] = useState({});
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!isLoggingIn) await login({ ...formData, email: formData.email.trim() });
+  useEffect(() => { clearError("login"); }, [clearError]);
+
+  const update = (event) => {
+    const { name, value } = event.target;
+    setFields((current) => ({ ...current, [name]: value }));
+    setErrors((current) => ({ ...current, [name]: undefined }));
+    if (serverError) clearError("login");
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="max-w-md w-full space-y-8  p-8 rounded-xl shadow-2xl transform transition-all duration-500 hover:scale-[1.01]">
-        <div className="text-center">
-          <h2 className="text-4xl font-bold text-base-content mb-2">Welcome Back</h2>
-          <p className="text-base-content/70">Continue your placement journey</p>
-        </div>
+  function submit(event) {
+    event.preventDefault();
+    if (pending) return;
+    const email = fields.email.trim();
+    const invalid = {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) invalid.email = "Enter a valid email address.";
+    if (!fields.password) invalid.password = "Enter your password.";
+    setErrors(invalid);
+    const first = Object.keys(invalid)[0];
+    if (first) {
+      event.currentTarget.elements.namedItem(first)?.focus();
+      return;
+    }
+    void login({ email, password: fields.password });
+  }
 
-        {sessionExpired && <p role="alert">Your session expired. Sign in again to continue.</p>}
-        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
-          <div className="space-y-4">
-            <div className="relative">
-              <label htmlFor="login-email" className="text-base-content text-sm font-medium mb-1 block">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
-                <input
-                  type="email"
-                  id="login-email"
-                  autoComplete="username"
-                  name="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  required
-                  className="w-full bg-transparent text-base-content rounded-lg pl-10 pr-4 py-3 border border-gray-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all duration-200"
-                  placeholder="Enter your email"
-                />
-              </div>
-            </div>
-
-            <div className="relative">
-              <label htmlFor="login-password" className="text-base-content text-sm font-medium mb-1 block">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-base-content w-5 h-5" />
-                <input
-                  type="password"
-                  id="login-password"
-                  autoComplete="current-password"
-                  name="password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
-                  className="w-full bg-transparent text-base-content rounded-lg pl-10 pr-4 py-3 border border-gray-200 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none transition-all duration-200"
-                  placeholder="Enter your password"
-                />
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoggingIn}
-            className="relative w-full bg-indigo-600 text-white py-3 rounded-lg font-medium transition-all duration-300 
-              transform hover:bg-indigo-700 hover:scale-[1.02] active:scale-[0.98]
-              disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:bg-indigo-600
-              group flex items-center justify-center space-x-2 overflow-hidden"
-          >
-            <div className="relative flex items-center justify-center space-x-2">
-              {isLoggingIn ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  <span>Signing In...</span>
-                </>
-              ) : (
-                <>
-                  <span>Sign In</span>
-                  <ArrowRight className="w-5 h-5 transform group-hover:translate-x-1 transition-transform" />
-                </>
-              )}
-            </div>
-            <div className="absolute inset-0 h-full w-full scale-0 rounded-lg transition-all duration-300 group-hover:scale-100 group-hover:bg-white/10" />
-          </button>
-
-          <p className="text-center text-base-content/70 text-sm">
-            Don&apos;t have an account?{" "}
-            <Link
-              to="/signup" state={state}
-              className="text-indigo-600 hover:text-indigo-700 transition-colors"
-            >
-              Sign up
-            </Link>
-          </p>
-        </form>
-      </div>
-    </div>
-  );
-};
-
-export default LoginPage;
+  return <AuthLayout title="Welcome back" description="Log in to your PathPilot workspace.">
+    {sessionExpired && <Feedback tone="notice">Your session expired. Log in again to continue.</Feedback>}
+    <form className="pp-auth-form" onSubmit={submit} noValidate aria-busy={pending}>
+      <Feedback>{serverError}</Feedback>
+      <TextField
+        id="login-email" name="email" label="Email address" type="email" autoComplete="username"
+        inputMode="email" placeholder="you@example.com" required maxLength={254}
+        value={fields.email} onChange={update} error={errors.email}
+      />
+      <PasswordField
+        id="login-password" name="password" label="Password" autoComplete="current-password"
+        required maxLength={4096} value={fields.password} onChange={update} error={errors.password}
+      />
+      <Button type="submit" className="pp-submit" disabled={pending}>
+        {pending ? <LoadingLabel>Logging in…</LoadingLabel> : "Log in"}
+      </Button>
+    </form>
+    <p className="pp-auth-alternate">New to PathPilot? <Link to="/signup" state={state}>Create an account</Link></p>
+  </AuthLayout>;
+}

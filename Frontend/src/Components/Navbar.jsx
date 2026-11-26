@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PropTypes from "prop-types";
 import { Briefcase, FileText, Home, LogOut, Menu, Moon, Settings, Sun, User, Users, Video, X } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
@@ -6,7 +7,7 @@ import { useAuthStore } from "../store/useAuthStore";
 const publicLinks = [["/", "Home", Home], ["/placements", "Placements", Briefcase], ["/interviews", "Interviews", Video], ["/goalsdemo", "Goal Tracker", Users], ["/resume-demo", "Resume Demo", FileText]];
 const workspaceLinks = [["/user", "Dashboard", Home], ["/goals", "Goals", FileText], ["/resume", "Resume", FileText], ["/community", "Community", Users], ["/videocall", "Calls", Video]];
 
-export default function Navbar() {
+export default function Navbar({ theme, onToggleTheme }) {
   const authUser = useAuthStore((state) => state.authUser);
   const logout = useAuthStore((state) => state.logout);
   const isLoggingOut = useAuthStore((state) => state.isLoggingOut);
@@ -14,10 +15,6 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem("pathpilot-theme") === "dracula" ? "dracula" : "lemonade"; }
-    catch { return "lemonade"; }
-  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 50);
@@ -25,12 +22,6 @@ export default function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    document.documentElement.classList.toggle("dark", theme === "dracula");
-    try { localStorage.setItem("pathpilot-theme", theme); } catch { /* storage may be disabled */ }
-  }, [theme]);
 
   const links = authUser ? workspaceLinks : publicLinks;
   const closeMenus = () => { setMobileOpen(false); setAccountOpen(false); };
@@ -73,7 +64,7 @@ export default function Navbar() {
         <div className="hidden items-center gap-1 lg:flex">{renderLinks()}</div>
         <div className="flex items-center gap-2">
           <button type="button" className="rounded-full p-2" aria-label="Toggle theme" aria-pressed={theme === "dracula"}
-            onClick={() => setTheme(theme === "dracula" ? "lemonade" : "dracula")}>
+            onClick={onToggleTheme}>
             {theme === "dracula" ? <Moon size={20} /> : <Sun size={20} className="text-amber-600" />}
           </button>
           {authUser ? <div className="relative" onBlur={(event) => {
@@ -113,3 +104,5 @@ export default function Navbar() {
     </nav>}
   </>;
 }
+
+Navbar.propTypes = { theme: PropTypes.oneOf(["lemonade", "dracula"]).isRequired, onToggleTheme: PropTypes.func.isRequired };

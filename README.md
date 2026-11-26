@@ -146,6 +146,41 @@ Open the URL printed by Vite. The backend waits for MongoDB and required configu
 
 STUN is configured by default. Deployments that need relay coverage can set `VITE_ICE_SERVERS` to a JSON array of WebRTC ICE server descriptors. Vite variables are visible to clients. Keep long-lived TURN secrets out of frontend configuration. Use short-lived credentials issued by the deployment. Calls require HTTPS or localhost for browser media permissions. A dropped signaling session ends the meeting locally and participants can start or join again. The current JWT session expires after seven days. Browser logout clears the local cookie and closes the active client socket. Server-wide token revocation and live migration of rooms would require additional session infrastructure.
 
+## Public design system
+
+The public landing page, account screens and public navigation share the `pp-site` shell in `Frontend/src/public-site`. Scope new public styles to that shell. Workspace pages and public demo bodies keep their existing daisyUI/Tailwind treatment during this phase.
+
+### Tokens
+
+Use the semantic CSS variables from `public.css` in new components. Use the role of a color, rather than a specific swatch, to select a token.
+
+| Role | Variable | Dark | Light |
+| --- | --- | --- | --- |
+| Canvas | `--pp-bg` | `#090B10` | `#F8F9FE` |
+| Surface | `--pp-surface` | `#11151D` | `#FFFFFF` |
+| Elevated surface | `--pp-elevated` | `#1D2532` | `#EDF0FA` |
+| Primary text | `--pp-text` | `#F1F5F9` | `#151D30` |
+| Secondary text | `--pp-secondary` | `#AAB6C9` | `#46536B` |
+| Muted text | `--pp-muted` | `#929DB1` | `#59657C` |
+| Borders and field borders | `--pp-border`, `--pp-field-border` | `#30394A`, `#637188` | `#CCD3E3`, `#74839E` |
+| Accent | `--pp-accent` | `#A5ADFF` | `#4145B4` |
+| Primary action | `--pp-action` | `#B6BCFF` | `#454AC9` |
+| Hover and active | `--pp-action-hover`, `--pp-active` | `#CBD0FF`, `#24294A` | `#3539AF`, `#E1E5FF` |
+| Action text and focus | `--pp-action-text`, `--pp-focus` | `#161936`, `#B7BEFF` | `#FFFFFF`, `#434AC4` |
+| Success, warning and error | `--pp-success`, `--pp-warning`, `--pp-error` | `#82D7AC`, `#F1C174`, `#FFADBA` | `#116848`, `#7C4A0D`, `#9B2540` |
+| Disabled surface and text | `--pp-disabled`, `--pp-disabled-text` | `#323950`, `#BDC6DA` | `#E0E4F2`, `#505C75` |
+
+Typography uses Segoe UI Variable Text, Segoe UI, and system sans-serif fallbacks. Body type starts at 1 rem, form labels and navigation use .9 rem, and metadata uses smaller text. Display and section headings scale with `clamp()`. Use the 4 px spacing base, the 74 rem content width, responsive gutters, and the 10 px and 16 px radii. Borders separate normal surfaces. Elevation marks the hero illustration and the mobile disclosure. Public styles adapt at 30, 48, 56 and 64 rem.
+
+### Components and theme
+
+- Use `Container` and `SectionHeading` for page and section structure. Use `pp-card` for a surfaced feature group and a border separator for section transitions.
+- Use `ButtonLink` for navigation, `Button` for an action, and `IconButton` with a descriptive accessible name. Keep resulting controls at least 44 px high.
+- Use `TextField` and `PasswordField` for labels, hints and validation. Use `Feedback` for request errors and `LoadingLabel` for pending actions.
+- Use `Brand`, `PublicNavbar` and the shared footer for the public shell. The original waypoint mark also serves as the favicon. Product illustrations are explicitly labeled and use no external media.
+- The public shell reads `data-pp-theme` and defaults to dark. The existing `pathpilot-theme` key accepts the legacy `lemonade` and `dracula` values as well as `light` and `dark`. Until the workspace redesign, pages retain their earlier daisyUI styling and default. A saved choice applies to both shells.
+- Public interaction respects reduced motion. Use semantic focus indicators and provide text with meaningful status colors. Check dark and light surfaces at 320 px before adding more complex content.
+
 ## Verification
 
 ```powershell

@@ -14,16 +14,18 @@ import toast from "react-hot-toast";
 let authCheck;
 
 export const useAuthStore = create((set, get) => {
-  async function submit(endpoint, pending, data, message) {
+  async function submit(kind, pending, data, message) {
+    const errorField = `${kind}Error`;
     if (get()[pending]) return false;
-    set({ [pending]: true });
+    set({ [pending]: true, [errorField]: null });
     try {
-      const res = await axiosInstance.post(endpoint, data);
+      const res = await axiosInstance.post(`/auth/${kind}`, data);
       set({ authUser: res.data, sessionError: null, sessionExpired: false });
       toast.success(message);
       return true;
     } catch (error) {
-      toast.error(requestError(error, "Could not sign in"));
+      const fallback = kind === "signup" ? "Could not create your account." : "Could not log in.";
+      set({ [errorField]: requestError(error, fallback) });
       return false;
     } finally {
       set({ [pending]: false });
@@ -34,6 +36,9 @@ export const useAuthStore = create((set, get) => {
     authUser: null,
     sessionError: null,
     sessionExpired: false,
+    loginError: null,
+    signupError: null,
+    clearAuthFormError: (kind) => set({ [`${kind}Error`]: null }),
     isSigningUp: false,
     isLoggingIn: false,
     isLoggingOut: false,
@@ -56,8 +61,8 @@ export const useAuthStore = create((set, get) => {
       return authCheck;
     },
 
-    signup: (data) => submit("/auth/signup", "isSigningUp", data, "Account created"),
-    login: (data) => submit("/auth/login", "isLoggingIn", data, "Signed in"),
+    signup: (data) => submit("signup", "isSigningUp", data, "Account created"),
+    login: (data) => submit("login", "isLoggingIn", data, "Signed in"),
 
     logout: async () => {
       if (get().isLoggingOut) return false;

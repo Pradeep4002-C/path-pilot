@@ -1,300 +1,145 @@
-import PropTypes from 'prop-types';
-import { 
-  FileText, 
-  Video, 
-  Users, 
-  Calendar, 
-  Target,
-  BarChart,
-  Briefcase,
-  Building,
-  GraduationCap,
-  CheckCircle
-} from 'lucide-react';
-import { Card, CardContent } from '../Components/card';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from "react";
+import { Check, ClipboardList, FileText, MessageSquare, Target, Video } from "lucide-react";
+import { ButtonLink, Container, SectionHeading } from "../public-site/Primitives.jsx";
+import ProductIllustration from "../public-site/ProductIllustration.jsx";
+import { useAuthStore } from "../store/useAuthStore.js";
 
-const features = [
-  {
-    Icon: FileText,
-    title: "Smart Resume Shortlisting",
-    description: "Use the resume builder to present your skills, education and projects"
-  },
-  {
-    Icon: Video,
-    title: "P2P Video Interviews",
-    description: "Start one-to-one video calls for peer practice"
-  },
-  {
-    Icon: Target,
-    title: "Goal Setting",
-    description: "Set and track personalized career goals with milestone celebrations"
-  },
-  {
-    Icon: Calendar,
-    title: "Interview Preparation",
-    description: "Structured preparation timelines to help you ace every interview"
-  },
-  {
-    Icon: BarChart,
-    title: "Progress Analytics",
-    description: "Visualize your placement journey with comprehensive progress tracking"
-  },
-  {
-    Icon: Users,
-    title: "Peer Community",
-    description: "Connect with fellow students and share placement experiences and tips"
-  },
-  {
-    Icon: Briefcase,
-    title: "Industry Insights",
-    description: "Get valuable industry knowledge and company-specific preparation guides"
-  },
-  {
-    Icon: CheckCircle,
-    title: "Skill Assessment",
-    description: "Identify and develop key skills needed for your dream placement"
-  }
+const capabilities = [
+  { id: "goals", title: "Goal tracking", Icon: Target, text: "Set preparation goals, choose a target and make progress visible.", demo: "/goalsdemo", workspace: "/goals", action: "Explore goal tracking" },
+  { id: "resume", title: "Resume builder", Icon: FileText, text: "Turn your own experience into an editable, printable resume.", demo: "/resume-demo", workspace: "/resume", action: "Explore the resume builder" },
+  { id: "community", title: "Community discussions", Icon: MessageSquare, text: "Ask questions, exchange advice and learn how others prepare.", demo: "/community", workspace: "/community", action: "Open discussions" },
+  { id: "calls", title: "Peer video calls", Icon: Video, text: "Practice with a partner using a private one-to-one meeting.", demo: "/interviews", workspace: "/videocall", action: "Explore interview practice" },
 ];
 
-const FeatureCard = ({ Icon, title, description }) => (
-  <Card className="transform hover:scale-105 transition-all duration-300 border-l-4 border-primary">
-    <CardContent className="p-6">
-      <Icon className="w-8 h-8 text-primary mb-4" />
-      <h3 className="text-xl font-semibold mb-2">{title}</h3>
-      <p className="text-base-content/70">{description}</p>
-    </CardContent>
-  </Card>
-);
+const workflow = [
+  { Icon: ClipboardList, title: "Plan your preparation", text: "Turn the work ahead into manageable goals." },
+  { Icon: FileText, title: "Build your resume", text: "Put your experience into a document you can review and print." },
+  { Icon: Video, title: "Practice with peers", text: "Find feedback in a discussion or practice in a call." },
+  { Icon: Target, title: "Track your progress", text: "Record what you’ve finished and choose your next priority." },
+];
 
-const Button = ({ variant = 'primary', children, to }) => (
-  <Link to={to}
-    className={`px-8 py-3 rounded-full text-lg font-semibold transition-all duration-300 transform hover:scale-105 ${
-      variant === 'primary'
-        ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
-        : 'border border-primary text-primary hover:bg-primary hover:text-primary-foreground'
-    }`}
-  >
-    {children}
-  </Link>
-);
+const benefits = [
+  { title: "Keep preparation in one place", text: "Move between your goals, resume and peer practice without starting over." },
+  { title: "Make progress visible", text: "Set targets and track the work you’ve actually completed." },
+  { title: "Learn with other students", text: "Ask a question, share what worked or arrange a one-to-one practice session." },
+];
 
-const TestimonialCard = ({ name, role, content }) => (
-  <Card className="h-full">
-    <CardContent className="p-6 flex flex-col h-full">
-      <div className="mb-4 text-primary">
-        {[...Array(5)].map((_, i) => (
-          <span key={i} className="text-lg">★</span>
-        ))}
-      </div>
-      <p className="text-base-content/70 mb-6 flex-grow">{content}</p>
-      <div>
-        <p className="font-semibold">{name}</p>
-        <p className="text-sm text-base-content/70">{role}</p>
-      </div>
-    </CardContent>
-  </Card>
-);
+function Showcase() {
+  const [selected, setSelected] = useState(0);
+  const tabRefs = useRef([]);
+  const feature = capabilities[selected];
 
-const LandingPage = () => {
-  return (
-    <div className="min-h-screen">
-      {/* Hero Section with Background Video/Image Option */}
-      <div className="relative min-h-screen flex items-center justify-center overflow-hidden">
-        {/* Background Video Option - Can be replaced with an image */}
-        <div className="absolute inset-0 z-0 bg-slate-900">
-          {/* Video background - uncomment and adjust src as needed */}
-          <video 
-            className="w-full h-full object-cover motion-reduce:hidden"
-            aria-hidden="true"
-            autoPlay
-            muted
-            loop
-            playsInline
-            src="/854213-hd_1280_720_24fps.mp4"
-          />
-          
-          <div aria-hidden="true" className="absolute inset-0 bg-slate-950/65" />
+  function navigateTabs(event, index) {
+    const count = capabilities.length;
+    const next = {
+      ArrowRight: (index + 1) % count, ArrowLeft: (index - 1 + count) % count,
+      ArrowDown: (index + 1) % count, ArrowUp: (index - 1 + count) % count,
+      Home: 0, End: count - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setSelected(next);
+    tabRefs.current[next]?.focus();
+  }
+
+  return <section className="pp-section pp-showcase-section" id="showcase" aria-labelledby="showcase-heading">
+    <Container>
+      <SectionHeading id="showcase-heading" label="Product preview" title="A look inside the workspace.">
+        Explore examples of the tools you’ll use to prepare.
+      </SectionHeading>
+      <div className="pp-showcase">
+        <div className="pp-showcase-menu" role="tablist" aria-orientation="vertical" aria-label="Workspace examples">
+          {capabilities.map(({ id, title, Icon, text }, index) => <button
+            key={id} type="button" id={`tab-${id}`} role="tab" aria-controls="showcase-panel"
+            aria-selected={selected === index} tabIndex={selected === index ? 0 : -1}
+            ref={(node) => { tabRefs.current[index] = node; }}
+            onClick={() => setSelected(index)} onKeyDown={(event) => navigateTabs(event, index)}
+          >
+            <Icon size={19} aria-hidden="true" />
+            <span><strong>{title}</strong><small>{text}</small></span>
+          </button>)}
         </div>
-        
-        {/* Content */}
-        <div className="relative z-10 max-w-4xl mx-auto text-center p-4">
-          <div className="mb-6 flex justify-center">
-            <GraduationCap className="w-16 h-16 text-primary" />
-          </div>
-          <h1 className="text-5xl md:text-6xl font-bold mb-6 text-white">
-            Unlock Your Career with{" "}
-            <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary/70">
-              PathPilot
-            </span>
-          </h1>
-          <p className="text-xl text-white/80 mb-8">
-            Plan goals, build a resume and practice with peers
-          </p>
-          <div className="space-x-4">
-            <Button to="/signup">Get Started Free</Button>
-            <Button to="/resume-demo" variant="secondary">Explore Resume Demo</Button>
-          </div>
-        </div>
-
-        {/* Scrolling indicator */}
-        <div className="absolute bottom-8 left-1/2 transform -translate-x-1/2 animate-bounce">
-          <div className="w-8 h-8 rounded-full border-2 border-white flex items-center justify-center">
-            <div className="w-1 h-3 bg-white rounded-full"></div>
-          </div>
+        <div className="pp-showcase-panel" role="tabpanel" id="showcase-panel" aria-labelledby={`tab-${feature.id}`} tabIndex={0}>
+          <ProductIllustration example={feature.id} />
         </div>
       </div>
+    </Container>
+  </section>;
+}
 
-      {/* How It Works Section */}
-      <div className="py-20 bg-base-200/20">
-        <div className="max-w-7xl mx-auto px-4">
-          <h2 className="text-4xl font-bold text-center mb-16">
-            Your Path to Placement Success
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center mb-4">
-                <FileText className="w-8 h-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Optimize Your Resume</h3>
-              <p className="text-base-content/70">Create a document with your own facts and a printable layout</p>
-            </div>
-            <div className="flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center mb-4">
-                <Calendar className="w-8 h-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Prepare & Practice</h3>
-              <p className="text-base-content/70">Follow structured preparation plans and practice with mock interviews</p>
-            </div>
-            <div className="flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center mb-4">
-                <Building className="w-8 h-8 text-primary" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Land Your Dream Role</h3>
-              <p className="text-base-content/70">Practice with peers using one-to-one video calls</p>
-            </div>
+export default function LandingPage() {
+  const authUser = useAuthStore((state) => state.authUser);
+  const start = authUser ? "/user" : "/signup";
+  const startLabel = authUser ? "Open your workspace" : "Create your account";
+
+  return <>
+    <section className="pp-hero">
+      <Container className="pp-hero-grid">
+        <div className="pp-hero-copy">
+          <p className="pp-overline pp-hero-label"><span aria-hidden="true" /> Placement preparation</p>
+          <h1>Your future starts<br className="pp-hero-break" /> with a <em>plan.</em></h1>
+          <p className="pp-hero-description">A focused workspace to set your goals, build your resume and practice with peers before your next opportunity.</p>
+          <div className="pp-hero-actions">
+            <ButtonLink to={start}>{startLabel}</ButtonLink>
+            <ButtonLink to="/#showcase" variant="secondary">Explore the workspace</ButtonLink>
           </div>
         </div>
-      </div>
-
-      {/* Features Section */}
-      <div className="py-20">
-        <div className="max-w-7xl mx-auto px-4">
-          <h2 className="text-4xl font-bold text-center mb-16">
-            Placement-Focused Features
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {features.map((feature, index) => (
-              <FeatureCard key={index} {...feature} />
-            ))}
-          </div>
+        <div className="pp-hero-art">
+          <ProductIllustration hero />
         </div>
-      </div>
+      </Container>
+    </section>
 
-      {/* Testimonials Section */}
-      <div className="py-20">
-        <div className="max-w-7xl mx-auto px-4">
-          <h2 className="text-4xl font-bold text-center mb-16">
-            Example Stories
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <TestimonialCard
-              name="Raj Patel"
-              role="Software Engineer @ Google"
-              content="PathPilot's resume optimizer helped me refine my CV to highlight exactly what tech companies look for. The interview prep modules were spot on for technical interviews."
-            />
-            <TestimonialCard
-              name="Priya Sharma"
-              role="Data Scientist @ Amazon"
-              content="The goal setting and progress tracking features kept me motivated throughout my placement journey. The P2P interview practice was invaluable for building confidence."
-            />
-            <TestimonialCard
-              name="Arjun Mehta"
-              role="Product Manager @ Microsoft"
-              content="From resume shortlisting to final interview, PathPilot guided me through each step. Their industry insights were crucial in helping me understand what companies expect."
-            />
-          </div>
+    <section className="pp-section pp-capabilities" id="capabilities" aria-labelledby="capabilities-heading">
+      <Container>
+        <SectionHeading id="capabilities-heading" label="Core tools" title="Tools for each part of preparation.">
+          Organize the work, then build confidence one step at a time.
+        </SectionHeading>
+        <div className="pp-capability-grid">
+          {capabilities.map(({ id, title, Icon, text, demo, workspace, action }) => <article className="pp-card" key={id}>
+            <span className="pp-feature-icon"><Icon size={20} aria-hidden="true" /></span>
+            <h3>{title}</h3>
+            <p>{text}</p>
+            <ButtonLink to={authUser ? workspace : demo} variant="quiet" className="pp-card-link">{action}</ButtonLink>
+          </article>)}
         </div>
-      </div>
+      </Container>
+    </section>
 
-      {/* Partner Companies */}
-      <div className="py-20 bg-base-200/30">
-        <div className="max-w-7xl mx-auto px-4">
-          <h2 className="text-4xl font-bold text-center mb-16">
-            Illustrative employer section
-          </h2>
-          <div className="flex flex-wrap justify-center gap-8">
-            {/* Replace with actual company logos */}
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="w-32 h-16 bg-base-200/50 rounded flex items-center justify-center">
-                <p className="text-base-content/70">Company {i}</p>
-              </div>
-            ))}
-          </div>
+    <section className="pp-section pp-workflow-section" aria-labelledby="workflow-heading">
+      <Container>
+        <SectionHeading id="workflow-heading" label="Preparation workflow" title="From first goal to next interview." />
+        <ol className="pp-workflow">
+          {workflow.map(({ Icon, title, text }) => <li key={title}>
+            <span className="pp-workflow-icon"><Icon size={20} aria-hidden="true" /></span>
+            <h3>{title}</h3><p>{text}</p>
+          </li>)}
+        </ol>
+      </Container>
+    </section>
+
+    <Showcase />
+
+    <section className="pp-section pp-why" aria-labelledby="why-heading">
+      <Container className="pp-why-grid">
+        <SectionHeading id="why-heading" label="Why PathPilot" title="A clearer way to get ready." />
+        <ul className="pp-benefits">
+          {benefits.map(({ title, text }) => <li key={title}>
+            <span className="pp-benefit-icon"><Check size={18} aria-hidden="true" /></span>
+            <div><h3>{title}</h3><p>{text}</p></div>
+          </li>)}
+        </ul>
+      </Container>
+    </section>
+
+    <Container className="pp-final-wrap">
+      <section className="pp-final" aria-labelledby="final-heading">
+        <div>
+          <h2 id="final-heading">Make your next move.</h2>
+          <p>Start with a goal, a resume or a practice session.</p>
         </div>
-      </div>
-
-      {/* CTA Section */}
-      <div className="py-20 bg-gradient-to-b from-base-100 to-base-200/20">
-        <div className="max-w-4xl mx-auto text-center px-4">
-          <h2 className="text-4xl font-bold mb-8">Begin Your Placement Journey</h2>
-          <p className="text-xl text-base-content/70 mb-8">
-            Create an account to save goals, join discussions and prepare your resume.
-          </p>
-          <div className="space-x-4">
-            <Button to="/signup">Create Free Account</Button>
-            <Button to="/goalsdemo" variant="secondary">Explore Goal Tracker</Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Footer */}
-      <footer className="bg-base-200 py-12">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div>
-              <h3 className="font-bold text-lg mb-4">PathPilot</h3>
-              <p className="text-base-content/70">Tools for preparing for placements</p>
-            </div>
-            <div>
-              <h3 className="font-bold text-lg mb-4">Features</h3>
-              <ul className="space-y-2">
-                <li><Link to="/resume-demo" className="text-base-content/70 hover:text-primary">Resume Demo</Link></li>
-                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Preparation</Link></li>
-                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Goal Tracker</Link></li>
-                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Sample Progress</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-bold text-lg mb-4">Resources</h3>
-              <ul className="space-y-2">
-                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Guide</Link></li>
-                <li><Link to="/placements" className="text-base-content/70 hover:text-primary">Placement Examples</Link></li>
-                <li><Link to="/resume-demo" className="text-base-content/70 hover:text-primary">Resume Guide</Link></li>
-                <li><Link to="/goalsdemo" className="text-base-content/70 hover:text-primary">Goal Examples</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-bold text-lg mb-4">Connect</h3>
-              <ul className="space-y-2">
-                <li><Link to="/login" className="text-base-content/70 hover:text-primary">Log In</Link></li>
-                <li><Link to="/signup" className="text-base-content/70 hover:text-primary">Create Account</Link></li>
-                <li><Link to="/placements" className="text-base-content/70 hover:text-primary">Placement Demo</Link></li>
-                <li><Link to="/interviews" className="text-base-content/70 hover:text-primary">Interview Demo</Link></li>
-              </ul>
-            </div>
-          </div>
-          <div className="mt-12 pt-8 border-t border-base-content/20 text-center text-base-content/70">
-            <p>© {new Date().getFullYear()} PathPilot. All rights reserved.</p>
-          </div>
-        </div>
-      </footer>
-    </div>
-  );
-};
-
-FeatureCard.propTypes = { Icon: PropTypes.elementType.isRequired, title: PropTypes.string.isRequired, description: PropTypes.string.isRequired };
-Button.propTypes = { variant: PropTypes.string, children: PropTypes.node, to: PropTypes.string.isRequired };
-TestimonialCard.propTypes = { name: PropTypes.string, role: PropTypes.string, content: PropTypes.string };
-
-export default LandingPage;
+        <ButtonLink to={start}>{startLabel}</ButtonLink>
+      </section>
+    </Container>
+  </>;
+}

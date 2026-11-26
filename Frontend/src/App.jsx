@@ -1,7 +1,11 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Navbar from "./Components/Navbar.jsx";
+import Footer from "./Components/Footer.jsx";
+import PublicNavbar from "./public-site/PublicNavbar.jsx";
+import { readThemePreference, saveThemePreference } from "./public-site/publicTheme.js";
+import "./public-site/public.css";
 import { useAuthStore } from "./store/useAuthStore.js";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
@@ -18,6 +22,15 @@ const Goals = lazy(() => import("./pages/Goals.jsx"));
 const CommunityPage = lazy(() => import("./pages/CommunityPage.jsx"));
 const Resume = lazy(() => import("./pages/Resume.jsx"));
 const VideoCall = lazy(() => import("./pages/VideoCall.jsx"));
+
+const workspacePaths = new Set(["/user", "/goals", "/videocall", "/settings", "/profile", "/community", "/resume"]);
+const legacyPublicPaths = new Set(["/placements", "/interviews", "/goalsdemo", "/resume-demo"]);
+const titles = {
+  "/login": "Log in", "/signup": "Create your account", "/placements": "Placement examples",
+  "/interviews": "Interview preparation", "/goalsdemo": "Goal tracker demo", "/resume-demo": "Resume builder demo",
+  "/user": "Workspace", "/goals": "Goals", "/videocall": "Video calls", "/settings": "Settings",
+  "/profile": "Profile", "/community": "Community", "/resume": "Resume builder",
+};
 
 function Loading() {
   return <p role="status" className="p-8 text-center">Loading…</p>;
@@ -50,12 +63,39 @@ export default function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const userId = useAuthStore((state) => state.authUser?._id);
   useEffect(() => { checkAuth(); }, [checkAuth]);
+  const { pathname, hash } = useLocation();
+  const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  const workspace = workspacePaths.has(path);
+  const [preference, setPreference] = useState(readThemePreference);
+  const publicTheme = preference ?? "dark";
+  const legacyTheme = preference === "dark" ? "dracula" : "lemonade";
+  const toggleTheme = () => {
+    const dark = workspace ? legacyTheme === "dracula" : publicTheme === "dark";
+    const next = dark ? "light" : "dark";
+    setPreference(next);
+    saveThemePreference(next);
+  };
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = legacyTheme;
+    root.classList.toggle("dark", legacyTheme === "dracula");
+  }, [legacyTheme]);
+  useEffect(() => {
+    document.title = path === "/" ? "PathPilot | Placement preparation" : `${titles[path] || "Page not found"} | PathPilot`;
+    const frame = window.requestAnimationFrame(() => {
+      if (hash && document.getElementById(hash.slice(1))) {
+        document.getElementById(hash.slice(1)).scrollIntoView();
+      } else window.scrollTo(0, 0);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [path, hash]);
 
   return (
-    <>
-      <Navbar />
+    <div className={workspace ? undefined : "pp-site"} data-pp-theme={workspace ? undefined : publicTheme}>
+      {!workspace && <a href="#main-content" className="pp-skip">Skip to content</a>}
+      {workspace ? <Navbar theme={legacyTheme} onToggleTheme={toggleTheme} /> : <PublicNavbar theme={publicTheme} onToggleTheme={toggleTheme} />}
       <Toaster position="top-center" />
-      <main className="min-h-screen" id="main-content">
+      <main className={workspace ? "min-h-screen" : legacyPublicPaths.has(path) ? "pp-compat" : "pp-public-main"} id="main-content" tabIndex={-1}>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
@@ -76,14 +116,15 @@ export default function App() {
               <Route path="/community" element={<CommunityPage />} />
               <Route path="/resume" element={<Resume key={userId} />} />
             </Route>
-            <Route path="*" element={<section className="p-8 text-center">
+            <Route path="*" element={<section className="pp-not-found p-8 text-center">
               <h1 className="text-3xl font-semibold">Page not found</h1>
               <p className="my-3">The address may have changed.</p>
-              <Link className="link" to="/">Return to PathPilot</Link>
+              <Link className="pp-text-link" to="/">Return to PathPilot</Link>
             </section>} />
           </Routes>
         </Suspense>
       </main>
-    </>
+      {!workspace && <Footer />}
+    </div>
   );
 }
