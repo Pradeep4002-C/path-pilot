@@ -10,6 +10,7 @@
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-327B49?style=flat-square">
   <img alt="MongoDB Atlas" src="https://img.shields.io/badge/MongoDB_Atlas-116149?style=flat-square">
   <img alt="GroqCloud" src="https://img.shields.io/badge/GroqCloud-A93817?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license for original contributions" src="https://img.shields.io/badge/License-MIT%20%28scoped%29-5966B3?style=flat-square"></a>
 </p>
 <p align="center"><strong>Private academic demonstration verified</strong> · Public deployment deferred</p>
 <p align="center">
@@ -18,7 +19,8 @@
   <a href="#visual-showcase">Gallery</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#getting-started">Setup</a> ·
-  <a href="#documentation">Docs</a>
+  <a href="#documentation">Docs</a> ·
+  <a href="#license">License</a>
 </p>
 
 ![PathPilot dashboard with an upcoming system design goal, completion metrics and preparation shortcuts](docs/images/dashboard.webp)
@@ -268,4 +270,8 @@ Install both packages before testing. Backend integration tests need `mongod` on
 
 ## Attribution
 
-PathPilot builds on an inherited application. The current work extends its placement preparation workflows and updates the interface, session handling and validation. Repository history and the canonical attribution document preserve the inherited implementation credits, including the Fireship WebRTC tutorial. The available history does not establish project-wide redistribution rights. Confirm the applicable terms or obtain permission before public publication. [Inherited PathPilot repository](https://github.com/Pradeep4002-C/path_pilot) · [Canonical attribution](docs/ATTRIBUTION.md)
+PathPilot builds on an inherited application. The current work extends its placement preparation workflows and updates the interface, session handling and validation. Repository history and the canonical attribution document preserve the inherited implementation credits, including the Fireship WebRTC tutorial. [Inherited PathPilot snapshot](https://github.com/Pradeep4002-C/path-pilot/tree/213fccad2d8562d8cde6f6517bd499ee4f896409) · [Canonical attribution](docs/ATTRIBUTION.md)
+
+## License
+
+The MIT License covers original contributions that Pradeep Chavan has the right to license. It excludes inherited code and assets and other third-party material, including those portions of mixed files. Existing notices and applicable third-party terms continue to apply. Verify the applicable terms or obtain permission before redistributing material with unresolved rights. [MIT License and scope](LICENSE) · [Attribution](docs/ATTRIBUTION.md)

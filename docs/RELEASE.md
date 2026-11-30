@@ -6,10 +6,10 @@
 | --- | --- |
 | Local demonstration | Use the canonical preview and disposable accounts. Deterministic resume wording is available in ordinary sessions. Eligible adults can opt into GroqCloud writing during a private loopback demo. Use synthetic excerpts during demonstrations. |
 | Major project presentation | Present the verified local workflows. Describe the private hosted workflow, provider terms and real-network limits accurately. |
-| GitHub publication | Pending inherited-code and asset provenance. No repository-wide license was found in the available history. Confirm terms or obtain permission before public redistribution. |
+| GitHub publication | Published on `main`. The [scoped MIT license](../LICENSE) covers the owner's licensable original contributions. Inherited code and assets remain subject to their applicable terms. Confirm rights before redistributing material with unresolved provenance. |
 | Production deployment | Postponed until after project submission. Verify HTTPS, cookies and origins, WebSocket forwarding, MongoDB indexes and operations, monitoring, real-network WebRTC and TURN, and physical devices before release. |
 
-Proposed local checkpoint message is `chore: integrate PathPilot Atlas database`. Review the final report’s tracked and untracked inventory before approving a checkpoint. Evidence, ignored environment files, generated output and disposable databases stay outside the commit. Public redistribution requires a separate rights and release review.
+The completed application checkpoint is published on GitHub. Evidence, ignored environment files, generated output and disposable databases stay outside the repository. Preserve existing attribution and applicable third-party notices when redistributing material.
 
 Repository organization and source cleanup are submission preparation. The seven-phase roadmap remains at 50/50 within the verified private demonstration scope.
 
