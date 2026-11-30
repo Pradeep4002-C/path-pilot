@@ -33,7 +33,7 @@ export function GoalComparison({ goals }) {
       <ul className="pp-goal-chart" aria-label="Percentage of target reached by goal" tabIndex={0}>{goals.map((goal) => {
         const percent = Math.round(progressPercent(goal.progress));
         return <li key={goal._id}><div><span>{goal.text}</span><strong>{percent}%</strong></div>
-          <div className="pp-goal-chart-track" aria-hidden="true"><i style={{ width: `${percent}%` }} /></div>
+          <div className="pp-goal-chart-track" aria-hidden="true"><i className="pp-progress-fill" style={{ "--pp-progress-fraction": percent / 100 }} /></div>
         </li>;
       })}</ul>
     </> : <p className="pp-muted">No goals match this view.</p>}

@@ -2,18 +2,18 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { CircleAlert, Compass } from "lucide-react";
 import { Toaster } from "react-hot-toast";
-import WorkspaceShell from "./Components/Navbar.jsx";
-import Footer from "./Components/Footer.jsx";
+import WorkspaceShell from "./workspace/WorkspaceShell.jsx";
+import Footer from "./public-site/Footer.jsx";
 import PublicNavbar from "./public-site/PublicNavbar.jsx";
 import { Button, ButtonLink } from "./public-site/Primitives.jsx";
 import { readThemePreference, saveThemePreference } from "./public-site/publicTheme.js";
 import { EmptyState, LoadingState, Page } from "./workspace/WorkspaceUi.jsx";
 import "./public-site/public.css";
 import "./workspace/workspace.css";
-import { useAuthStore } from "./store/useAuthStore.js";
+import { accountChangedKey, useAuthStore } from "./store/useAuthStore.js";
 import LandingPage from "./pages/LandingPage";
-import LoginPage from "./pages/LoginPage";
-import SignupPage from "./pages/SignupPage";
+const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
+const SignupPage = lazy(() => import("./pages/SignupPage.jsx"));
 
 const PlacementsPage = lazy(() => import("./pages/PlacementsPage.jsx"));
 const InterviewsPage = lazy(() => import("./pages/InterviewsPage.jsx"));
@@ -44,7 +44,7 @@ function RequireSession() {
   const { authUser, isCheckingAuth, sessionError, checkAuth } = useAuthStore();
   const location = useLocation();
   if (isCheckingAuth) return <LoadingState>Checking your session…</LoadingState>;
-  if (sessionError) return <Page><EmptyState as="h1" icon={CircleAlert} title="Account service unavailable" action={<Button onClick={checkAuth}>Retry</Button>}>{sessionError}</EmptyState></Page>;
+  if (sessionError) return <Page className="pp-recovery-page"><EmptyState as="h1" icon={CircleAlert} title="Account service unavailable" action={<Button onClick={checkAuth}>Retry</Button>}>{sessionError}</EmptyState></Page>;
   const from = location.pathname + location.search + location.hash;
   return authUser ? <Outlet /> : <Navigate to="/login" replace state={{ from }} />;
 }
@@ -68,6 +68,16 @@ export default function App() {
   const toggleTheme = () => chooseTheme(theme === "dark" ? "light" : "dark");
 
   useEffect(() => { checkAuth(); }, [checkAuth]);
+  useEffect(() => {
+    const refresh = () => { if (useAuthStore.getState().authUser) void checkAuth(true); };
+    const sync = (event) => { if (event.key === accountChangedKey) void checkAuth(true); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", sync);
+    };
+  }, [checkAuth]);
   useEffect(() => {
     document.title = path === "/" ? "PathPilot | Placement preparation" : `${titles[path] || "Page not found"} | PathPilot`;
     const frame = window.requestAnimationFrame(() => {
@@ -95,14 +105,14 @@ export default function App() {
           <Route path="/goals" element={<Goals />} />
           <Route path="/videocall" element={<VideoCall />} />
           <Route path="/settings" element={<SettingsPage theme={theme} chooseTheme={chooseTheme} />} />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile" element={<ProfilePage key={userId} />} />
           <Route path="/community" element={<CommunityPage />} />
           <Route path="/applications" element={<ApplicationsPage key={userId} />} />
           <Route path="/interviews/questions" element={<QuestionBankPage key={userId} />} />
           <Route path="/readiness" element={<ReadinessPage key={userId} />} />
           <Route path="/resume" element={<Resume key={userId} />} />
         </Route>
-        <Route path="*" element={<Page><EmptyState as="h1" icon={Compass} title="Page not found" action={<ButtonLink to={userId ? "/user" : "/"}>Return to PathPilot</ButtonLink>}>The address may have changed.</EmptyState></Page>} />
+        <Route path="*" element={<Page className="pp-recovery-page"><EmptyState as="h1" icon={Compass} title="Page not found" action={<ButtonLink to={userId ? "/user" : "/"}>Return to PathPilot</ButtonLink>}>The address may have changed.</EmptyState></Page>} />
       </Routes>
     </Suspense>
   </main>;
@@ -110,7 +120,7 @@ export default function App() {
   return <div className="pp-site" data-pp-theme={theme}>
     <a href="#main-content" className="pp-skip">Skip to content</a>
     <Toaster position="top-center" toastOptions={{ className: "pp-toast" }} />
-    {workspace ? <WorkspaceShell title={titles[path]} theme={theme} onToggleTheme={toggleTheme}>{main}</WorkspaceShell> : <>
+    {workspace ? <WorkspaceShell key={userId} title={titles[path]} theme={theme} onToggleTheme={toggleTheme}>{main}</WorkspaceShell> : <>
       <PublicNavbar theme={theme} onToggleTheme={toggleTheme} />{main}<Footer />
     </>}
   </div>;

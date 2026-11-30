@@ -1,22 +1,36 @@
-node_modules
+node_modules/
 
 # Environment files hold live credentials (Mongo URI, JWT secret, Cloudinary
-# secret, HuggingFace token). They must never be committed.
+# secret and hosted AI API key).
 .env
 .env.*
+!.env.example
 
 # Old Git history backup
 .git_backup/
 
 # Logs and process files
 *.log
-*.err.log
 *.pid
 
 # Build outputs
 dist/
+dist-ssr/
 build/
+*.local
+
+# MongoDB runtime files belong outside the source tree.
+WiredTiger*
+*.wt
+mongod.lock
+storage.bson
 
 # OS files
 .DS_Store
 Thumbs.db
+.cache/
+.vite/
+coverage/
+*.swp
+*.swo
+*~

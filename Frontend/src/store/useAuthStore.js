@@ -1,20 +1,27 @@
 import { create } from "zustand";
+import toast from "react-hot-toast";
 import { axiosInstance, requestError } from "../lib/axios.js";
 import { socket } from "../lib/socket.js";
 import useGoalsStore from "./useGoalsStore.js";
 import useCommunityStore from "./useCommunityStore.js";
 import { usePreparationStore } from "./usePreparationStore.js";
 
+let authCheck;
+let sessionRevision = 0;
+let profileRevision = 0;
+export const accountChangedKey = "pathpilot:account-changed";
+
+function signalAccountChange() {
+  try { localStorage.setItem(accountChangedKey, crypto.randomUUID()); } catch { /* The current tab still updates. */ }
+}
+
 function clearPrivateState() {
+  sessionRevision++;
   socket.disconnect();
   useGoalsStore.getState().reset();
   useCommunityStore.getState().reset();
   usePreparationStore.getState().reset();
 }
-import toast from "react-hot-toast";
-
-let authCheck;
-
 export const useAuthStore = create((set, get) => {
   async function submit(kind, pending, data, message) {
     const errorField = `${kind}Error`;
@@ -22,7 +29,9 @@ export const useAuthStore = create((set, get) => {
     set({ [pending]: true, [errorField]: null });
     try {
       const res = await axiosInstance.post(`/auth/${kind}`, data);
-      set({ authUser: res.data, sessionError: null, sessionExpired: false });
+      clearPrivateState();
+      set({ authUser: res.data, sessionError: null, sessionExpired: false, isUpdatingProfile: false });
+      signalAccountChange();
       toast.success(message);
       return true;
     } catch (error) {
@@ -47,17 +56,31 @@ export const useAuthStore = create((set, get) => {
     isUpdatingProfile: false,
     isCheckingAuth: true,
 
-    checkAuth: () => {
+    checkAuth: (background = false) => {
       if (authCheck) return authCheck;
-      set({ isCheckingAuth: true, sessionError: null });
+      const quiet = background === true && !!get().authUser;
+      if (!quiet) set({ isCheckingAuth: true, sessionError: null });
+      const revision = sessionRevision;
+      const photoRevision = profileRevision;
       authCheck = axiosInstance.get("/auth/check").then(({ data }) => {
-        set({ authUser: data, sessionExpired: false });
+        if (revision !== sessionRevision) return;
+        if (get().authUser?._id !== data._id) {
+          clearPrivateState();
+          set({ authUser: data, isUpdatingProfile: false, sessionExpired: false, sessionError: null });
+        } else if (photoRevision === profileRevision) {
+          set({ authUser: data, sessionExpired: false, sessionError: null });
+        }
       }).catch((error) => {
-        set(error.response?.status === 401
-          ? { authUser: null }
-          : { sessionError: requestError(error, "Account service is unavailable") });
+        if (revision !== sessionRevision) return;
+        if (error.response?.status === 401) {
+          const wasSignedIn = !!get().authUser;
+          if (wasSignedIn) clearPrivateState();
+          set({ authUser: null, isUpdatingProfile: false, sessionExpired: wasSignedIn || get().sessionExpired });
+        } else if (!quiet) {
+          set({ sessionError: requestError(error, "Account service is unavailable") });
+        }
       }).finally(() => {
-        set({ isCheckingAuth: false });
+        if (!quiet) set({ isCheckingAuth: false });
         authCheck = undefined;
       });
       return authCheck;
@@ -72,7 +95,8 @@ export const useAuthStore = create((set, get) => {
       try {
         await axiosInstance.post("/auth/logout");
         clearPrivateState();
-        set({ authUser: null, sessionError: null, sessionExpired: false });
+        set({ authUser: null, sessionError: null, sessionExpired: false, isUpdatingProfile: false });
+        signalAccountChange();
         toast.success("Signed out");
         return true;
       } catch (error) {
@@ -84,27 +108,50 @@ export const useAuthStore = create((set, get) => {
     },
 
     updateProfile: async (data) => {
+      if (!get().authUser || get().isUpdatingProfile) return { ok: false, message: "Could not start the upload. Try again." };
+      const revision = sessionRevision;
       set({ isUpdatingProfile: true });
       try {
-        const res = await axiosInstance.put("/auth/update-profile", data);
+        const res = await axiosInstance.put("/auth/update-profile", { ...data, accountId: get().authUser._id }, { timeout: 25000 });
+        if (revision !== sessionRevision) return { ok: false };
+        if (res.data?._id !== get().authUser?._id) {
+          await get().checkAuth(true);
+          return { ok: false, message: "Your signed-in account changed. Choose a photo again." };
+        }
+        profileRevision++;
         set({ authUser: res.data });
-        toast.success("Profile photo updated");
-        return true;
+        signalAccountChange();
+        return { ok: true };
       } catch (error) {
-        toast.error(requestError(error, "Could not update the profile photo"));
-        return false;
+        if (revision === sessionRevision && error.response?.status === 409) await get().checkAuth(true);
+        return { ok: false, message: error.response?.status === 503
+          ? "Photo uploads are unavailable in this preview. Your current photo is unchanged."
+          : requestError(error, "Could not update your profile photo. Try again.") };
       } finally {
-        set({ isUpdatingProfile: false });
+        if (revision === sessionRevision) set({ isUpdatingProfile: false });
       }
     },
   };
 });
 
+axiosInstance.interceptors.request.use((config) => {
+  config.pathPilotSessionRevision = sessionRevision;
+  const accountId = useAuthStore.getState().authUser?._id;
+  if (accountId && !["/auth/check", "/auth/login", "/auth/signup"].includes(config.url)) {
+    config.headers.set("X-PathPilot-Account", accountId);
+  }
+  return config;
+}, undefined, { synchronous: true });
+
 axiosInstance.interceptors.response.use(undefined, (error) => {
-  if (error.response?.status === 401 && error.config?.url !== "/auth/check" &&
+  if (error.response?.status === 409 && error.response.data?.code === "ACCOUNT_CHANGED" &&
+      error.config?.pathPilotSessionRevision === sessionRevision) {
+    void useAuthStore.getState().checkAuth(true);
+  }
+  if (error.response?.status === 401 && error.config?.pathPilotSessionRevision === sessionRevision && error.config.url !== "/auth/check" &&
       useAuthStore.getState().authUser) {
     clearPrivateState();
-    useAuthStore.setState({ authUser: null, sessionExpired: true, sessionError: null });
+    useAuthStore.setState({ authUser: null, sessionExpired: true, sessionError: null, isUpdatingProfile: false });
     toast.error("Your session expired. Sign in again.");
   }
   return Promise.reject(error);

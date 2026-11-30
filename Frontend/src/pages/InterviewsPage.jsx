@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Library, BookOpen, ClipboardCheck, Video } from "lucide-react";
+import { Library, BookOpen, ClipboardCheck, MessagesSquare, Video } from "lucide-react";
 import { ButtonLink } from "../public-site/Primitives.jsx";
 import { Badge, Page, PageHeading, Panel } from "../workspace/WorkspaceUi.jsx";
 
@@ -7,12 +7,12 @@ const sections = [[BookOpen, "Prepare"], [Video, "Peer practice"], [ClipboardChe
 
 export default function InterviewsPage() {
   const [current, setCurrent] = useState(0);
-  return <Page>
-    <PageHeading label="Practice" title="Interview preparation" actions={<><ButtonLink variant="secondary" to="/interviews/questions"><Library size={17} aria-hidden="true" /> Question bank</ButtonLink><ButtonLink to="/videocall"><Video size={17} aria-hidden="true" /> Open practice calls</ButtonLink></>}>
+  return <Page className="pp-interview-page">
+    <PageHeading className="pp-feature-heading pp-tone-blue" icon={MessagesSquare} label="Practice" title="Interview preparation" actions={<><ButtonLink variant="secondary" to="/interviews/questions"><Library size={17} aria-hidden="true" /> Question bank</ButtonLink><ButtonLink to="/videocall"><Video size={17} aria-hidden="true" /> Open practice calls</ButtonLink></>}>
       Plan your preparation, rehearse with a peer, and learn what useful feedback looks like.
     </PageHeading>
     <div className="pp-sample-layout">
-      <Panel title="Practice guide"><div className="pp-sample-choices" role="group" aria-label="Interview guide sections">
+      <Panel title="Practice guide" className="pp-interview-modes"><div className="pp-sample-choices" role="group" aria-label="Interview guide sections">
         {sections.map(([Icon, title], index) => <button type="button" key={title} aria-pressed={current === index} aria-controls="interview-section" onClick={() => setCurrent(index)}>
           <span className="pp-row"><Icon size={17} aria-hidden="true" />{title}</span>
         </button>)}

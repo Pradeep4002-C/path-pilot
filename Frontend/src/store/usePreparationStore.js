@@ -4,24 +4,30 @@ import { axiosInstance, requestError } from "../lib/axios.js";
 const empty = { pending: false, error: "", data: null };
 const initial = { catalog: empty, practice: empty, applicationSummary: empty, bookmarks: empty };
 let revision = 0;
+const latestRead = new Map();
 
 export const usePreparationStore = create((set, get) => {
   async function load(key, read, force = false) {
-    if (get()[key].pending || (get()[key].data !== null && !force)) return;
+    if (!force && (get()[key].pending || get()[key].data !== null)) return;
     const token = revision;
+    const readId = Symbol(key);
+    latestRead.set(key, readId);
+    const stillCurrent = () => token === revision && latestRead.get(key) === readId;
     set((state) => ({ [key]: { ...state[key], error: "", pending: true } }));
     try {
       const data = await read();
-      if (token === revision) set({ [key]: { data, error: "", pending: false } });
+      if (stillCurrent()) set({ [key]: { data, error: "", pending: false } });
     } catch (error) {
-      if (token === revision) set((state) => ({ [key]: { ...state[key], error: requestError(error, "Could not load preparation data"), pending: false } }));
+      if (stillCurrent()) set((state) => ({ [key]: { ...state[key], error: requestError(error, "Could not load preparation data"), pending: false } }));
+    } finally {
+      if (stillCurrent()) latestRead.delete(key);
     }
   }
   const read = (url) => axiosInstance.get(url).then(({ data }) => data);
 
   return {
     ...initial,
-    reset: () => { revision++; set(initial); },
+    reset: () => { revision++; latestRead.clear(); set(initial); },
     loadCatalog: () => load("catalog", () => read("/interviews/catalog")),
     loadPractice: (force) => load("practice", () => read("/interviews/progress"), force),
     loadApplicationSummary: (force) => load("applicationSummary", () => read("/applications/summary"), force),
@@ -37,14 +43,20 @@ export const usePreparationStore = create((set, get) => {
       }
       return ids;
     }, force),
-    setBookmark: (id, saved) => set((state) => {
-      if (state.bookmarks.data === null) return {};
-      const others = state.bookmarks.data.filter((key) => key !== id);
-      return { bookmarks: { ...state.bookmarks, data: saved ? [...others, id] : others } };
-    }),
-    applyPractice: (row) => set((state) => {
-      if (state.practice.data === null) return {};
-      return { practice: { ...state.practice, data: [row, ...state.practice.data.filter((item) => item.questionId !== row.questionId)] } };
-    }),
+    setBookmark: (id, saved) => {
+      const { bookmarks } = get();
+      if (bookmarks.data !== null) {
+        const others = bookmarks.data.filter((key) => key !== id);
+        set({ bookmarks: { ...bookmarks, data: saved ? [...others, id] : others } });
+      }
+      if (bookmarks.pending) void get().loadBookmarks(true);
+    },
+    applyPractice: (row) => {
+      const { practice } = get();
+      if (practice.data !== null) {
+        set({ practice: { ...practice, data: [row, ...practice.data.filter((item) => item.questionId !== row.questionId)] } });
+      }
+      if (practice.pending) void get().loadPractice(true);
+    },
   };
 });

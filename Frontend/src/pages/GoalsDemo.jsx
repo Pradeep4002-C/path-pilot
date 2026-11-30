@@ -13,8 +13,8 @@ const examples = {
 export default function GoalsDemo() {
   const [category, setCategory] = useState("Career");
   const signedIn = useAuthStore((state) => Boolean(state.authUser?._id));
-  return <Page>
-    <PageHeading label="Interactive demo" title="Goal tracker demo"
+  return <Page className="pp-goals-demo">
+    <PageHeading className="pp-feature-heading pp-tone-teal" icon={Target} label="Interactive demo" title="Goal tracker demo"
       actions={<ButtonLink to={signedIn ? "/goals" : "/signup"}>{signedIn ? "Open my goals" : "Create an account"} <ArrowRight size={17} aria-hidden="true" /></ButtonLink>}>
       Explore how measurable goals look in PathPilot. Select a category and expand a sample goal to see its details.
     </PageHeading>
@@ -26,8 +26,8 @@ export default function GoalsDemo() {
       <div id="sample-goals"><Panel title={`${category} goals`} actions={<Badge>Sample data</Badge>}>
         <div className="pp-stack">{examples[category].map(([title, deadline, done, total]) =>
           <details key={title} className="pp-demo-disclosure"><summary>{title}</summary>
-            <div className="pp-progress-meta"><span>{done} of {total} milestones</span><span>Example target · {deadline}</span></div>
-            <Progress value={done / total * 100} label={`Sample progress for ${title}`} />
+            <div className="pp-sample-milestones"><div className="pp-progress-meta"><span>{done} of {total} milestones</span><span>Example target · {deadline}</span></div>
+            <Progress value={done / total * 100} label={`Sample progress for ${title}`} /></div>
           </details>)}</div>
       </Panel></div>
     </div>

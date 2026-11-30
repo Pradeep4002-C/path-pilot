@@ -14,6 +14,11 @@ export function createApp() {
   const app = express();
   const origins = getAllowedOrigins();
   app.disable("x-powered-by");
+  app.use("/api", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    next();
+  });
   app.use(cors({ origin: origins, credentials: true }));
   app.use((req, res, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
@@ -32,10 +37,6 @@ export function createApp() {
   app.get("/health", (req, res) => {
     const ready = mongoose.connection.readyState === 1;
     res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable" });
-  });
-  app.use("/api", (req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    next();
   });
   app.use("/api/auth", authRoutes);
   app.use("/api/goal", goalRoutes);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { AlertCircle, CircleCheck, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 
@@ -53,11 +53,12 @@ SectionHeading.propTypes = {
 
 export function Feedback({ children, tone = "error" }) {
   if (!children) return null;
+  const Icon = tone === "success" ? CircleCheck : AlertCircle;
   return <div className={`pp-feedback pp-feedback--${tone}`} role={tone === "error" ? "alert" : "status"}>
-    <AlertCircle size={17} aria-hidden="true" /><span>{children}</span>
+    <Icon size={17} aria-hidden="true" /><span>{children}</span>
   </div>;
 }
-Feedback.propTypes = { children: PropTypes.node, tone: PropTypes.oneOf(["error", "notice"]) };
+Feedback.propTypes = { children: PropTypes.node, tone: PropTypes.oneOf(["error", "notice", "success"]) };
 
 export function LoadingLabel({ children }) {
   return <><LoaderCircle size={17} aria-hidden="true" className="pp-spinner" /><span>{children}</span></>;

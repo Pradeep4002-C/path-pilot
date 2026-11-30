@@ -65,8 +65,9 @@ function transition(goal, fields) {
   if (!Number.isFinite(current) || current < 0 || current > target) throw new ApiError(400, "Progress must be between zero and the target");
   const completed = current === target;
   if (status === "In Progress" && completed) throw new ApiError(400, "Lower progress below the target to reopen this goal");
+  const keepStarted = status === undefined && goal.status === "In Progress" && previous?.current === current;
   const nextStatus = (status ?? goal.status) === "Archived"
-    ? "Archived" : completed ? "Completed" : current > 0 || status === "In Progress" ? "In Progress" : "Not Started";
+    ? "Archived" : completed ? "Completed" : current > 0 || status === "In Progress" || keepStarted ? "In Progress" : "Not Started";
   return {
     ...details,
     progress: { ...nextProgress, unit: unit.trim() },

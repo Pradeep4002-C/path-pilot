@@ -2,6 +2,7 @@ import CommunityPost from "../models/community.model.js";
 import mongoose from "mongoose";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
+import { publicAvatarUrl } from "../lib/cloudinary.js";
 
 function postId(req) {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new ApiError(400, "Invalid post ID");
@@ -19,10 +20,15 @@ function editableFields(body) {
   return fields;
 }
 
+const authorProjection = {
+  select: "_id fullName profilePic",
+  transform: (author) => author ? { _id: author._id, fullName: author.fullName, profilePic: publicAvatarUrl(author.profilePic) } : null,
+};
+
 const populated = (query) => query.populate([
-  { path: "userId", select: "fullName" },
+  { path: "userId", ...authorProjection },
   { path: "likes", select: "fullName" },
-  { path: "comments.userId", select: "fullName" },
+  { path: "comments.userId", ...authorProjection },
 ]);
 
 export const getPosts = asyncHandler(async (req, res) => {
@@ -31,7 +37,7 @@ export const getPosts = asyncHandler(async (req, res) => {
 
 export const createPost = asyncHandler(async (req, res) => {
   const post = await CommunityPost.create({ ...editableFields(req.body), userId: req.user._id });
-  res.status(201).json(await populated(CommunityPost.findById(post._id)));
+  res.status(201).json(await populated(post));
 });
 
 export const updatePost = asyncHandler(async (req, res) => {

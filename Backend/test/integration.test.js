@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { createServer } from "node:http";
 import { createServer as reservePort } from "node:net";
 import { createRequire } from "node:module";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -16,7 +16,9 @@ import { v2 as cloudinary } from "cloudinary";
 import { createApp } from "../src/app.js";
 import { ConnectDB } from "../src/lib/db.js";
 import { initSocket } from "../src/lib/socket.js";
+import { groqModel } from "../src/utils/groqAccess.js";
 import User from "../src/models/User.model.js";
+import AuthSession from "../src/models/AuthSession.model.js";
 
 const requireFrontend = createRequire(new URL("../../Frontend/package.json", import.meta.url));
 const { io: connectSocket } = requireFrontend("socket.io-client");
@@ -24,8 +26,13 @@ const host = "127.0.0.1";
 let root, directory, mongo, server, io, api;
 let owner, member, visitor;
 let avatarFails = false;
+let avatarHasInvalidUrl = false;
+let avatarAssetFolder;
 const originalFetch = globalThis.fetch;
 const originalUpload = cloudinary.uploader.upload;
+const originalDestroy = cloudinary.uploader.destroy;
+const unpublished = [];
+const mockPhoto = (publicId) => ({ public_id: publicId, secure_url: `https://res.cloudinary.com/test/image/upload/v123/${publicId}.png` });
 const sample = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAIAAAUAAYUNY6AAAAAASUVORK5CYII=";
 
 async function freePort() {
@@ -38,8 +45,8 @@ async function freePort() {
 }
 
 async function request(method, route, status, options = {}) {
-  const { body, cookie, headers = {} } = options;
-  const res = await originalFetch(api + route, {
+  const { body, cookie, headers = {}, base = api } = options;
+  const res = await originalFetch(base + route, {
     method,
     headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
@@ -48,7 +55,62 @@ async function request(method, route, status, options = {}) {
   const data = await res.json();
   assert.equal(res.status, status, `${method} ${route}: ${JSON.stringify(data)}`);
   const issued = res.headers.get("set-cookie");
-  return { data, issued, cookie: issued?.split(";")[0] };
+  return { data, issued, retryAfter: res.headers.get("retry-after"), cookie: issued?.split(";")[0] };
+}
+
+const decodeSession = ({ cookie }) => jwt.decode(cookie.slice("jwt=".length));
+const sessionFixture = (claims, options = {}, secret = process.env.JWT_SECRET) =>
+  jwt.sign(claims, secret, { algorithm: "HS256", ...options });
+
+const backendStartupTimeout = 30_000;
+
+async function startBackend(port) {
+  const base = `http://${host}:${port}`;
+  const deadline = AbortSignal.timeout(backendStartupTimeout);
+  const lifecycle = new AbortController();
+  const child = spawn(process.execPath, ["src/index.js"], {
+    cwd: new URL("../", import.meta.url), env: { ...process.env, HOST: host, PORT: String(port) },
+    stdio: ["ignore", "ignore", "pipe"], windowsHide: true,
+  });
+  let stderrTail = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk) => {
+    stderrTail = (stderrTail + chunk).slice(-4096);
+  });
+  child.once("error", (error) => {
+    const code = /^(?:EACCES|ENOENT|EPERM|EAGAIN)$/.test(error.code) ? ` (${error.code})` : "";
+    lifecycle.abort(new Error(`Could not launch the isolated backend${code}`));
+  });
+  child.once("exit", (code, signal) => {
+    const category = stderrTail.match(/\b(EADDRINUSE|EACCES|MongoServerSelectionError|MongoNetworkError|ERR_MODULE_NOT_FOUND)\b/)?.[1];
+    const detail = category ? `, ${category}` : "";
+    lifecycle.abort(new Error(`Isolated backend exited before readiness (${signal || `exit code ${code}`}${detail})`));
+  });
+  const stop = async () => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = once(child, "exit");
+    child.kill();
+    await exited;
+  };
+  const startup = AbortSignal.any([deadline, lifecycle.signal]);
+  try {
+    for (;;) {
+      startup.throwIfAborted();
+      const probe = AbortSignal.any([startup, AbortSignal.timeout(1000)]);
+      const ready = await originalFetch(base + "/health", { signal: probe })
+        .then(async (response) => response.status === 200 && (await response.json()).status === "ready")
+        .catch(() => false);
+      startup.throwIfAborted();
+      if (ready) return { base, stop };
+      await delay(100, undefined, { signal: startup });
+    }
+  } catch (error) {
+    await stop();
+    if (startup.reason === deadline.reason && deadline.aborted) {
+      throw new Error(`Isolated backend did not become ready within ${backendStartupTimeout / 1000} seconds`);
+    }
+    if (startup.aborted) throw startup.reason;
+    throw error;
+  }
 }
 
 const credentials = (name) => ({
@@ -56,6 +118,23 @@ const credentials = (name) => ({
   fullName: `Synthetic ${name}`,
   password: "pathpilot-regression-password",
 });
+
+const hostedOrigin = "http://127.0.0.1:5176";
+function hostedEnvironment(overrides = {}) {
+  const config = {
+    HOST: "127.0.0.1", CLIENT_ORIGINS: hostedOrigin, GROQ_HOSTED_ENABLED: "true",
+    GROQ_API_KEY: "synthetic-key", GROQ_MODEL: groqModel,
+    ...overrides,
+  };
+  const previous = Object.keys(config).map((key) => [key, process.env[key]]);
+  Object.assign(process.env, config);
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
 
 before(async () => {
   root = await realpath(tmpdir());
@@ -65,32 +144,46 @@ before(async () => {
     NODE_ENV: "test", JWT_SECRET: randomBytes(32).toString("hex"),
     MONGODB_URI: `mongodb://${host}:${port}/pathpilot_test`,
     CLOUDINARY_CLOUD_NAME: "test", CLOUDINARY_API_KEY: "test", CLOUDINARY_API_SECRET: "test",
-    HF_API_TOKEN: "test", HF_SUMMARIZE_URL: "https://example.invalid/summarize",
-    CLIENT_ORIGINS: "http://localhost:5173",
+    GROQ_API_KEY: "",
+    CLIENT_ORIGINS: "http://localhost:5173," + hostedOrigin,
   });
   mongo = spawn(process.env.MONGOD_BINARY || "mongod", [
     "--bind_ip", host, "--port", String(port), "--dbpath", directory, "--logpath", join(directory, "mongod.log"),
+    "--setParameter", "ttlMonitorEnabled=false",
   ], { stdio: "ignore", windowsHide: true });
   await once(mongo, "spawn");
-  await ConnectDB();
-  cloudinary.uploader.upload = async () => {
+  // A spawned mongod can still be initializing its storage engine.
+  const startupDeadline = Date.now() + 60_000;
+  for (;;) {
+    try {
+      await ConnectDB();
+      break;
+    } catch (error) {
+      if (mongo.exitCode !== null || Date.now() >= startupDeadline ||
+          error.name !== "MongooseServerSelectionError") throw error;
+      await delay(250);
+    }
+  }
+  cloudinary.uploader.upload = async (_data, { public_id, asset_folder }) => {
+    avatarAssetFolder = asset_folder;
     if (avatarFails) throw new Error("Synthetic provider failure");
-    return { secure_url: "https://example.invalid/avatar.png" };
+    if (avatarHasInvalidUrl) return { secure_url: "http://example.invalid/avatar.png" };
+    return mockPhoto(public_id);
   };
-  globalThis.fetch = async (url) => {
-    assert.equal(url, "https://example.invalid/summarize");
-    return Response.json([{ summary_text: "Synthetic summary." }]);
-  };
-  server = createServer(createApp());
-  io = initSocket(server);
+  cloudinary.uploader.destroy = async (id) => { unpublished.push(id); return { result: "ok" }; };
+  globalThis.fetch = async () => { throw new Error("Unexpected outbound request"); };
+  const app = createApp();
+  server = createServer(app);
+  io = initSocket(server, app);
   server.listen(0, host);
   await once(server, "listening");
   api = `http://${host}:${server.address().port}`;
-}, { timeout: 15000 });
+}, { timeout: 90_000 });
 
 after(async () => {
   globalThis.fetch = originalFetch;
   cloudinary.uploader.upload = originalUpload;
+  cloudinary.uploader.destroy = originalDestroy;
   if (io) await new Promise((resolve) => io.close(resolve));
   await mongoose.disconnect();
   if (mongo?.pid && mongo.exitCode === null && mongo.signalCode === null) {
@@ -115,8 +208,9 @@ describe("PathPilot loopback regression", () => {
       body: { ...credentials("Owner"), email: " Owner@EXAMPLE.INVALID " },
     });
     assert.equal(owner.data.email, "owner@example.invalid");
-    assert.match(owner.issued, /HttpOnly/i);
-    assert.match(owner.issued, /SameSite=Strict/i);
+    assert.ok(Number.isFinite(Date.parse(owner.data.createdAt)));
+    assert.ok(/HttpOnly/i.test(owner.issued));
+    assert.ok(/SameSite=Strict/i.test(owner.issued));
     assert.equal(owner.data.password, undefined);
     member = await request("POST", "/api/auth/signup", 201, { body: credentials("member") });
     visitor = await request("POST", "/api/auth/signup", 201, { body: credentials("visitor") });
@@ -131,6 +225,117 @@ describe("PathPilot loopback regression", () => {
     // Known bcrypt hash for the fixture password "test". The account stands in for a pre-existing user.
     await User.create({ email: "Legacy@Example.Invalid", fullName: "Legacy", password: legacyHash });
     await request("POST", "/api/auth/login", 200, { body: { email: "legacy@example.invalid", password: "test" } });
+  });
+
+  // Allow two readiness windows plus the session and replay requests.
+  test("login creates an expiring session and durable logout only revokes the current device", { timeout: 90000 }, async () => {
+    const port = await freePort();
+    let backend = await startBackend(port);
+    try {
+      const body = credentials("separate-devices");
+      const first = await request("POST", "/api/auth/signup", 201, { body, base: backend.base });
+      const second = await request("POST", "/api/auth/login", 200, { body, base: backend.base });
+      const unrelated = await request("POST", "/api/auth/signup", 201, {
+        body: credentials("separate-devices-unrelated"), base: backend.base,
+      });
+      const firstClaims = decodeSession(first);
+      const secondClaims = decodeSession(second);
+      assert.ok(firstClaims.sid !== secondClaims.sid);
+      const record = await AuthSession.findById(secondClaims.sid).lean();
+      assert.equal(record.userId.toString(), second.data._id);
+      assert.equal(record.expiresAt.getTime(), secondClaims.exp * 1000);
+      const ttl = (await AuthSession.collection.indexes()).find((index) => index.key.expiresAt === 1);
+      assert.equal(ttl.expireAfterSeconds, 0);
+      await request("GET", "/api/auth/check", 200, { ...first, base: backend.base });
+      const staleAccount = { "X-PathPilot-Account": unrelated.data._id };
+      await request("POST", "/api/auth/logout", 409, { ...first, base: backend.base, headers: staleAccount });
+      await request("GET", "/api/auth/check", 200, { ...first, base: backend.base });
+      const logout = await request("POST", "/api/auth/logout", 200, {
+        ...first, base: backend.base, body: { userId: second.data._id, sid: secondClaims.sid },
+      });
+      assert.ok(/^jwt=;.*HttpOnly.*SameSite=Strict/i.test(logout.issued));
+      assert.ok((await AuthSession.findById(firstClaims.sid)).revokedAt instanceof Date);
+      await request("POST", "/api/auth/logout", 200, { ...first, base: backend.base });
+      await request("POST", "/api/auth/logout", 200, { base: backend.base });
+      await request("GET", "/api/auth/check", 401, { ...first, base: backend.base });
+      await backend.stop();
+      backend = await startBackend(port);
+      await request("GET", "/api/auth/check", 401, { ...first, base: backend.base });
+      const bearer = { Authorization: `Bearer ${second.cookie.slice("jwt=".length)}` };
+      await request("GET", "/api/auth/check", 200, { base: backend.base, headers: bearer });
+      await request("POST", "/api/auth/logout", 200, { base: backend.base, headers: bearer });
+      await request("GET", "/api/auth/check", 401, { base: backend.base, headers: bearer });
+    } finally {
+      await backend.stop();
+    }
+  });
+
+  test("invalid JWT claims, missing or expired sessions, and deleted accounts fail closed", async () => {
+    const body = credentials("session-validation");
+    const subject = await request("POST", "/api/auth/signup", 201, { body });
+    const { userId, sid } = decodeSession(subject);
+    const claims = { userId, sid };
+    const options = { expiresIn: 60 };
+    for (const token of [
+      sessionFixture(claims, { expiresIn: -1 }),
+      sessionFixture(claims, options, randomBytes(32)),
+      sessionFixture(claims, { ...options, algorithm: "HS384" }),
+      sessionFixture(claims),
+      sessionFixture({ userId }, options),
+      sessionFixture({ ...claims, sid: "invalid" }, options),
+      sessionFixture({ ...claims, sid: randomUUID() }, options),
+      sessionFixture({ ...claims, userId: visitor.data._id }, options),
+    ]) {
+      await request("GET", "/api/auth/check", 401, { cookie: `jwt=${token}` });
+    }
+    const wrongOwner = sessionFixture({ ...claims, userId: visitor.data._id }, options);
+    await request("POST", "/api/auth/logout", 200, { cookie: `jwt=${wrongOwner}` });
+    await request("GET", "/api/auth/check", 200, subject);
+    await AuthSession.updateOne({ _id: sid }, { expiresAt: new Date(0) });
+    await request("GET", "/api/auth/check", 401, subject);
+    assert.ok(await AuthSession.exists({ _id: sid }));
+    const fresh = await request("POST", "/api/auth/login", 200, { body });
+    await User.deleteOne({ _id: userId });
+    await request("GET", "/api/auth/check", 401, fresh);
+  });
+
+  test("session storage failures deny access and never claim logout or issue a cookie", async (t) => {
+    const mock = t.mock.method(AuthSession, "create", async () => { throw new Error("Session write unavailable"); });
+    try {
+      const login = await request("POST", "/api/auth/login", 503, { body: credentials("member") });
+      assert.equal(login.issued, null);
+    } finally {
+      mock.mock.restore();
+    }
+    await mongoose.disconnect();
+    try {
+      await request("GET", "/api/auth/check", 503, member);
+      const logout = await request("POST", "/api/auth/logout", 503, member);
+      assert.equal(logout.issued, null);
+      const socket = connectSocket(api, { autoConnect: false, reconnection: false, extraHeaders: { Cookie: member.cookie } });
+      try {
+        const rejected = once(socket, "connect_error", { signal: AbortSignal.timeout(4000) });
+        socket.connect();
+        assert.equal((await rejected)[0].message, "UNAUTHORIZED");
+      } finally {
+        socket.disconnect();
+      }
+    } finally {
+      await ConnectDB();
+    }
+    await request("GET", "/api/auth/check", 200, member);
+  });
+
+  test("production sets and clears the secure session cookie with matching attributes", async () => {
+    process.env.NODE_ENV = "production";
+    try {
+      const login = await request("POST", "/api/auth/login", 200, { body: credentials("member") });
+      assert.ok(/Max-Age=\d+; Path=\/; Expires=.*; HttpOnly; Secure; SameSite=Strict/i.test(login.issued));
+      const logout = await request("POST", "/api/auth/logout", 200, login);
+      assert.ok(/^jwt=; Path=\/; Expires=.*; HttpOnly; Secure; SameSite=Strict/i.test(logout.issued));
+    } finally {
+      process.env.NODE_ENV = "test";
+    }
   });
 
   test("goals retain calendar dates, validate targets, and enforce ownership on every mutation", async () => {
@@ -154,6 +359,22 @@ describe("PathPilot loopback regression", () => {
     await request("PUT", "/api/goal/updategoals/" + id, 200, { ...owner, body: { text: "Edited", status: "Archived" } });
     assert.equal((await request("GET", "/api/goal/fetchgoals", 200, owner)).data[0].status, "Archived");
     await request("DELETE", "/api/goal/deletegoals/" + id, 200, owner);
+  });
+
+  test("editing a started goal before its first unit preserves its status and reminder eligibility", async () => {
+    const fields = { text: "Prepare an outline", category: "Projects", status: "In Progress",
+      progress: { current: 0, target: 2, unit: "sessions" } };
+    const { data: goal } = await request("POST", "/api/goal/goals", 201, { ...owner, body: fields });
+    try {
+      const { data } = await request("PUT", "/api/goal/updategoals/" + goal._id, 200, {
+        ...owner, body: { text: "Prepare two outlines", progress: { target: 3, unit: "outlines" } },
+      });
+      assert.equal(data.status, "In Progress");
+      assert.equal(data.progress.current, 0);
+      assert.equal(data.completedAt, null);
+    } finally {
+      await request("DELETE", "/api/goal/deletegoals/" + goal._id, 200, owner);
+    }
   });
 
   test("community edit and delete ownership, concurrent likes, and comments", async () => {
@@ -181,15 +402,81 @@ describe("PathPilot loopback regression", () => {
     avatarFails = true;
     await request("PUT", "/api/auth/update-profile", 502, { ...owner, body: { profilePic: sample } });
     avatarFails = false;
-    assert.match((await request("PUT", "/api/auth/update-profile", 200, { ...owner, body: { profilePic: sample } })).data.profilePic, /avatar\.png$/);
+    avatarHasInvalidUrl = true;
+    await request("PUT", "/api/auth/update-profile", 502, { ...owner, body: { profilePic: sample } });
+    avatarHasInvalidUrl = false;
+    const priorFolder = process.env.CLOUDINARY_AVATAR_ASSET_FOLDER;
+    try {
+      process.env.CLOUDINARY_AVATAR_ASSET_FOLDER = "pathpilot-avatars";
+      assert.match((await request("PUT", "/api/auth/update-profile", 200, { ...owner, body: { profilePic: sample } })).data.profilePic,
+        /\/pathpilot-avatars\/[a-f0-9]{24}\/[a-f0-9-]+\.png$/);
+      assert.equal(avatarAssetFolder, "pathpilot-avatars");
+    } finally {
+      if (priorFolder === undefined) delete process.env.CLOUDINARY_AVATAR_ASSET_FOLDER;
+      else process.env.CLOUDINARY_AVATAR_ASSET_FOLDER = priorFolder;
+    }
     await request("POST", "/api/resume/save", 401, { body: { resumeText: "Sample" } });
     await request("POST", "/api/resume/save", 201, { ...owner, body: { resumeText: "Sample" } });
     await request("POST", "/api/resume/summarize", 400, { ...owner, body: { text: " " } });
-    assert.equal((await request("POST", "/api/resume/summarize", 200, { ...owner, body: { text: "Sample" } })).data.summary, "Synthetic summary.");
-    assert.match((await request("POST", "/api/auth/logout", 200, owner)).issued, /^jwt=;/);
+    assert.equal((await request("POST", "/api/resume/summarize", 200, { ...owner, body: { text: "Sample" } })).data.summary, "Sample.");
+    const disposable = await request("POST", "/api/auth/login", 200, { body: credentials("owner") });
+    assert.ok(/^jwt=;/.test((await request("POST", "/api/auth/logout", 200, disposable)).issued));
     await request("GET", "/api/auth/check", 401);
     await request("POST", "/api/auth/login", 403, { body: credentials("member"), headers: { Origin: "https://example.invalid" } });
     await request("GET", "/api/not-found", 404);
+  });
+
+  test("avatars compare-and-set and public community author fields remain current", async () => {
+    const person = await request("POST", "/api/auth/signup", 201, { body: credentials("avatar-race") });
+    const path = "/api/auth/update-profile";
+    const auth = "/api/auth/check";
+    const payload = { profilePic: sample, accountId: person.data._id };
+    const { data: post } = await request("POST", "/api/community/create", 201, { ...person, body: {
+      title: "Photo race fixture", content: "This synthetic post checks author projection.", category: "General",
+    } });
+    const comment = "/api/community/add/" + post._id + "/comments";
+    await request("POST", comment, 200, { ...person, body: { content: "Synthetic author comment" } });
+    await request("PUT", path, 409, { ...member, body: payload });
+    const stale = await request("GET", "/api/applications/summary", 409, { ...member, headers: { "X-PathPilot-Account": person.data._id } });
+    assert.equal(stale.data.code, "ACCOUNT_CHANGED");
+    const { data: first } = await request("PUT", path, 200, { ...person, body: payload });
+    const providerUpload = cloudinary.uploader.upload;
+    const seenIds = [];
+    let release;
+    const waiting = new Promise((resolve) => { release = resolve; });
+    cloudinary.uploader.upload = async (_data, { public_id }) => {
+      seenIds.push(public_id);
+      if (seenIds.length === 2) release();
+      await waiting;
+      return mockPhoto(public_id);
+    };
+    try {
+      const attempts = await Promise.all([1, 2].map(async () => {
+        const response = await originalFetch(api + path, { method: "PUT", signal: AbortSignal.timeout(5000),
+          headers: { Cookie: person.cookie, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        return { status: response.status, body: await response.json() };
+      }));
+      assert.deepEqual(attempts.map(({ status }) => status).sort(), [200, 409]);
+      const kept = attempts.find(({ status }) => status === 200).body.profilePic;
+      const discarded = seenIds.find((id) => !kept.includes(id));
+      assert(unpublished.includes(discarded));
+      assert(!unpublished.some((id) => kept.includes(id) || first.profilePic.includes(id)));
+      const { data: self } = await request("GET", auth, 200, person);
+      assert.equal(self.profilePic, kept);
+      const { data: feed } = await request("GET", "/api/community/fetch", 200, member);
+      const stored = feed.find(({ _id }) => _id === post._id);
+      for (const author of [stored.userId, stored.comments[0].userId]) {
+        assert.deepEqual(Object.keys(author).sort(), ["_id", "fullName", "profilePic"]);
+        assert.equal(author.profilePic, kept);
+      }
+      // Removing a synthetic author leaves historical content readable, without private account data.
+      await User.deleteOne({ _id: person.data._id });
+      const deleted = (await request("GET", "/api/community/fetch", 200, member)).data.find(({ _id }) => _id === post._id);
+      assert.equal(deleted.userId, null);
+      assert.equal(deleted.comments[0].userId, null);
+    } finally {
+      cloudinary.uploader.upload = providerUpload;
+    }
   });
 
   test("socket authentication, room capacity, relay and leave", { timeout: 10000 }, async () => {
@@ -213,6 +500,9 @@ describe("PathPilot loopback regression", () => {
       const joined = await guest.timeout(1000).emitWithAck("join-room", { roomId: room.roomId });
       assert.ok(joined.ok);
       await arrived;
+      let repeatedArrivals = 0;
+      host.on("peer-joined", () => repeatedArrivals++);
+      assert.deepEqual(await guest.timeout(1000).emitWithAck("join-room", { roomId: room.roomId }), joined);
       assert.equal((await extra.timeout(1000).emitWithAck("join-room", { roomId: room.roomId })).error, "ROOM_FULL");
       let outsiders = 0;
       extra.on("chat-message", () => outsiders++);
@@ -226,19 +516,64 @@ describe("PathPilot loopback regression", () => {
       guest.emit("leave-room");
       await departed;
       await delay(30);
+      assert.equal(repeatedArrivals, 0);
       assert.equal(outsiders, 0);
     } finally {
       clients.forEach((socket) => socket.disconnect());
     }
   });
 
+  test("socket logout disconnects the current session and blocks its next handshake", { timeout: 10000 }, async () => {
+    const first = await request("POST", "/api/auth/login", 200, { body: credentials("member") });
+    const second = await request("POST", "/api/auth/login", 200, { body: credentials("member") });
+    const sockets = [first, second].map(({ cookie }) => connectSocket(api, {
+      autoConnect: false, reconnection: false, forceNew: true, extraHeaders: { Cookie: cookie },
+    }));
+    const [revoked, remaining] = sockets;
+    try {
+      await Promise.all(sockets.map((socket) => {
+        const connected = once(socket, "connect", { signal: AbortSignal.timeout(3000) });
+        socket.connect();
+        return connected;
+      }));
+      const disconnected = once(revoked, "disconnect", { signal: AbortSignal.timeout(3000) });
+      await request("POST", "/api/auth/logout", 200, first);
+      assert.equal((await disconnected)[0], "io server disconnect");
+      assert.ok((await remaining.timeout(1000).emitWithAck("create-room", {})).ok);
+      const rejected = once(revoked, "connect_error", { signal: AbortSignal.timeout(3000) });
+      revoked.connect();
+      assert.equal((await rejected)[0].message, "UNAUTHORIZED");
+    } finally {
+      sockets.forEach((socket) => socket.disconnect());
+    }
+  });
+
+  test("an established socket checks shared revocation before dispatching protected events", { timeout: 10000 }, async () => {
+    const participant = await request("POST", "/api/auth/login", 200, { body: credentials("member") });
+    const socket = connectSocket(api, { autoConnect: false, reconnection: false, extraHeaders: { Cookie: participant.cookie } });
+    try {
+      const connected = once(socket, "connect", { signal: AbortSignal.timeout(3000) });
+      socket.connect();
+      await connected;
+      assert.ok((await socket.timeout(1000).emitWithAck("create-room", {})).ok);
+      await AuthSession.updateOne({ _id: decodeSession(participant).sid }, { revokedAt: new Date() });
+      const disconnected = once(socket, "disconnect", { signal: AbortSignal.timeout(3000) });
+      const event = assert.rejects(socket.timeout(1000).emitWithAck("create-room", {}));
+      assert.equal((await disconnected)[0], "io server disconnect");
+      await event;
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   test("provider quota and established socket expiration", { timeout: 10000 }, async () => {
     const summary = "/api/resume/summarize";
-    for (let count = 0; count < 8; count++) {
+    for (let count = 0; count < 16; count++) {
       await request("POST", summary, 200, { ...visitor, body: { text: "Synthetic quota check" } });
     }
     await request("POST", summary, 429, { ...visitor, body: { text: "Synthetic quota check" } });
-    const token = jwt.sign({ userId: visitor.data._id }, process.env.JWT_SECRET, { expiresIn: 2 });
+    const { userId, sid } = decodeSession(visitor);
+    const token = sessionFixture({ userId, sid }, { expiresIn: 2 });
     const socket = connectSocket(api, { autoConnect: false, reconnection: false, auth: { token } });
     try {
       const connected = once(socket, "connect", { signal: AbortSignal.timeout(3000) });
@@ -277,6 +612,10 @@ describe("PathPilot loopback regression", () => {
     await request("GET", endpoint + "/bad", 400, owner);
     const patched = await request("PATCH", route, 200, { ...owner, body: { stage: "Interview" } });
     assert.equal(patched.data.stage, "Interview");
+    for (const stage of ["Saved", "Applied", "Assessment", "Interview", "Offer received", "Accepted", "Rejected", "Withdrawn"]) {
+      const result = await request("PATCH", route, 200, { ...owner, body: { stage } });
+      assert.equal(result.data.stage, stage);
+    }
     assert.equal((await request("GET", route, 200, owner)).data.company, fields.company);
     await request("DELETE", route, 200, owner);
     await request("GET", route, 404, owner);
@@ -325,29 +664,155 @@ describe("PathPilot loopback regression", () => {
     await request("PUT", route, 404, member);
   });
 
-  test("resume assistant minimizes inputs, protects source facts and handles provider failures", async () => {
+  test("local resume refinements preserve facts without transmitting selected text", async () => {
     const url = "/api/resume/summarize";
-    const body = { task: "summary", text: "Built a React project. Tested the UI. Email qa@example.invalid.", role: "Software developer" };
-    await request("POST", url, 401, { body });
-    await request("POST", url, 400, { ...member, body: { ...body, task: "unrelated" } });
-    await request("POST", url, 400, { ...member, body: { ...body, text: "a".repeat(1801) } });
-    delete process.env.HF_API_TOKEN;
-    try { await request("POST", url, 503, { ...member, body }); } finally { process.env.HF_API_TOKEN = "test"; }
     const prior = globalThis.fetch;
+    const token = process.env.GROQ_API_KEY;
+    delete process.env.GROQ_API_KEY;
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw new Error("Unexpected provider request"); };
     try {
-      globalThis.fetch = async (_url, options) => {
-        const sent = JSON.parse(options.body);
-        assert.ok(!sent.inputs.includes("@") && !sent.inputs.includes(body.role));
-        return Response.json({ summary_text: "Managed a team of 24 engineers." });
-      };
-      const result = await request("POST", url, 200, { ...member, body });
-      assert.match(result.data.summary, /Built a React project/);
-      assert.doesNotMatch(result.data.summary, /managed|engineers|24|@/i);
-      globalThis.fetch = async () => Response.json({ summary_text: { invalid: true } });
-      await request("POST", url, 502, { ...member, body });
-      globalThis.fetch = async () => { throw new DOMException("Test provider timeout", "TimeoutError"); };
-      await request("POST", url, 504, { ...member, body });
-    } finally { globalThis.fetch = prior; }
+      const local = await request("POST", "/api/auth/signup", 201, { body: credentials("local-refinement") });
+      for (const task of ["summary-refine", "experience", "project"]) {
+        const { data } = await request("POST", url, 200, { ...local,
+          body: { task, text: "utilized Java in order to compare 12 results. No React experience." },
+        });
+        assert.match(data.summary, /Used Java to compare 12 results\./u);
+        assert.match(data.summary, /No React experience\./u);
+      }
+      const long = "Documented " + "a".repeat(1900) + ".\nFinal project detail.";
+      const { data } = await request("POST", url, 200, { ...local, body: { task: "project", text: long } });
+      assert.match(data.summary, /Final project detail\.$/u);
+      await request("POST", url, 422, { ...local, body: { task: "project", text: "..." } });
+      const summary = await request("POST", url, 200, { ...local, body: { task: "summary", text: "Built a sample dashboard." } });
+      assert.equal(summary.data.summary, "Built a sample dashboard.");
+      const qualified = await request("POST", url, 200, { ...local, body: { task: "summary", role: "iOS",
+        text: "iOS prototype only. Used SQLite. Checked 12 sample rows. Did not ship the prototype.\n\nUpdated a sample README." } });
+      assert.match(qualified.data.summary, /^iOS prototype only\. Used SQLite\. Checked 12 sample rows\. Did not ship the prototype\./u);
+      assert.deepEqual((await request("GET", "/api/resume/assistant", 200, local)).data, { provider: "local", tasks: [] });
+      await request("POST", url, 503, { ...local, body: { provider: "hosted", text: "Built a sample dashboard." } });
+      assert.equal(calls, 0);
+    } finally {
+      globalThis.fetch = prior;
+      if (token === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = token;
+    }
+  });
+
+  test("hosted route requires a private adult session, explicit consent and a minimized excerpt", async () => {
+    const account = await request("POST", "/api/auth/signup", 201, { body: credentials("hosted-eligibility") });
+    const restore = hostedEnvironment({ GROQ_HOSTED_ENABLED: "false", GROQ_APPROVED_ACCOUNT_IDS: account.data._id });
+    const prior = globalThis.fetch;
+    const route = "/api/resume/summarize";
+    const settings = "/api/resume/assistant";
+    const session = { ...account, headers: { Origin: hostedOrigin } };
+    const body = { provider: "hosted", task: "project", text: "Built a sample project.", adultConfirmed: true, consent: true };
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; throw Error("Unexpected provider dispatch"); };
+    try {
+      await request("GET", settings, 401);
+      assert.deepEqual((await request("GET", settings, 200, session)).data, { provider: "local", tasks: [] });
+      await request("POST", route, 503, { ...session, body });
+      process.env.GROQ_HOSTED_ENABLED = "true";
+      assert.deepEqual((await request("GET", settings, 200, session)).data, { provider: "hosted", maxInput: 1800 });
+      const unapproved = { ...member, headers: { Origin: hostedOrigin } };
+      assert.deepEqual((await request("GET", settings, 200, unapproved)).data, { provider: "local", tasks: [] });
+      await request("POST", route, 403, { ...unapproved, body });
+      await request("POST", route, 403, { ...account, body });
+      await request("POST", route, 403, { ...session, headers: { ...session.headers, Forwarded: "for=192.0.2.5" }, body });
+      await request("POST", route, 403, { ...session, body: { ...body, adultConfirmed: "true" } });
+      await request("POST", route, 400, { ...session, body: { ...body, consent: false } });
+      await request("POST", route, 400, { ...session, body: { ...body, role: "private target" } });
+      const rejected = await request("POST", route, 422, { ...session, body: { ...body, text: "Contact me at example@example.invalid." } });
+      assert.doesNotMatch(rejected.data.message, /example@|synthetic-key/u);
+      delete process.env.GROQ_APPROVED_ACCOUNT_IDS;
+      assert.deepEqual((await request("GET", settings, 200, session)).data, { provider: "local", tasks: [] });
+      await request("POST", route, 403, { ...session, body });
+
+      await User.updateOne({ _id: account.data._id }, { $set: { hostedWritingAccess: "approved" } });
+      assert.equal((await request("GET", settings, 200, session)).data.provider, "hosted");
+      assert.equal((await request("GET", "/api/auth/check", 200, session)).data.hostedWritingAccess, undefined);
+
+      process.env.GROQ_APPROVED_ACCOUNT_IDS = account.data._id;
+      await User.updateOne({ _id: account.data._id }, { $set: { hostedWritingAccess: "revoked" } });
+      assert.equal((await request("GET", settings, 200, session)).data.provider, "local");
+      await request("POST", route, 403, { ...session, body });
+      assert.equal(calls, 0);
+    } finally { globalThis.fetch = prior; restore(); }
+  });
+
+  test("hosted route accepts newly entered facts and refuses a changed numerical claim", async () => {
+    const account = await request("POST", "/api/auth/signup", 201, { body: credentials("hosted-grounding") });
+    const restore = hostedEnvironment({ GROQ_APPROVED_ACCOUNT_IDS: account.data._id });
+    const prior = globalThis.fetch;
+    const route = "/api/resume/summarize";
+    const session = { ...account, headers: { Origin: hostedOrigin } };
+    const text = "I utilized React in order to test 12 sample filters. I did not deploy the feature.";
+    const body = { provider: "hosted", task: "experience", text, adultConfirmed: true, consent: true };
+    let count = 12;
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, groqModel);
+      assert.deepEqual(JSON.parse(body.messages[1].content), ["I utilized React in order to test 12 sample filters.", "I did not deploy the feature."]);
+      const content = JSON.stringify({ suggestions: [{ source: 0, text: "Used React to test " + count + " sample filters." },
+        { source: 1, text: "Didn't deploy the feature." }] });
+      return Response.json({ model: groqModel, choices: [{ finish_reason: "stop", message: { content, reasoning: "private" } }] });
+    };
+    try {
+      assert.deepEqual((await request("POST", route, 200, { ...session, body })).data,
+        { summary: "Used React to test 12 sample filters.\nDidn't deploy the feature." });
+      count = 120;
+      await request("POST", route, 422, { ...session, body });
+    } finally { globalThis.fetch = prior; restore(); }
+  });
+
+  test("provider failure and quota cooldown keep local wording available", async () => {
+    const account = await request("POST", "/api/auth/signup", 201, { body: credentials("hosted-recovery") });
+    const restore = hostedEnvironment({ GROQ_APPROVED_ACCOUNT_IDS: account.data._id });
+    const prior = globalThis.fetch;
+    const route = "/api/resume/summarize";
+    const session = { ...account, headers: { Origin: hostedOrigin } };
+    const body = { provider: "hosted", task: "project", text: "I utilized SQLite.", adultConfirmed: true, consent: true };
+    let status = 403;
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return new Response("raw provider string", { status, headers: { "retry-after": "9" } }); };
+    try {
+      assert.doesNotMatch((await request("POST", route, 503, { ...session, body })).data.message, /raw provider string/u);
+      status = 429;
+      const quota = await request("POST", route, 429, { ...session, body });
+      assert.equal(quota.retryAfter, "9");
+      await request("POST", route, 429, { ...session, body });
+      assert.equal(calls, 2);
+      assert.match((await request("POST", route, 200, { ...session, body: { text: body.text } })).data.summary, /SQLite/u);
+      await request("POST", route, 400, { ...session, body: { ...body, provider: "unknown" } });
+      assert.equal(calls, 2);
+    } finally { globalThis.fetch = prior; restore(); }
+  });
+
+  test("hosted mode fails closed for an unapproved model or public deployment", async () => {
+    const restore = hostedEnvironment({ NODE_ENV: "test", GROQ_MODEL: "unapproved-model" });
+    const route = "/api/resume/summarize";
+    const session = { ...member, headers: { Origin: hostedOrigin } };
+    const body = { provider: "hosted", text: "Built a sample dashboard.", adultConfirmed: true, consent: true };
+    try {
+      await request("POST", route, 503, { ...session, body });
+      process.env.GROQ_MODEL = groqModel;
+      process.env.HOST = "0.0.0.0";
+      assert.deepEqual((await request("GET", "/api/resume/assistant", 200, session)).data, { provider: "local", tasks: [] });
+      await request("POST", route, 503, { ...session, body });
+
+      process.env.HOST = "127.0.0.1";
+      process.env.NODE_ENV = "production";
+      const account = await request("POST", "/api/auth/signup", 201, { body: credentials("production-cookie") });
+      assert.match(account.issued, /; Secure(?:;|$)/u);
+      assert.match(account.issued, /; HttpOnly(?:;|$)/u);
+      assert.match(account.issued, /; SameSite=Strict(?:;|$)/u);
+      await User.updateOne({ _id: account.data._id }, { $set: { hostedWritingAccess: "approved" } });
+      const approved = { ...account, headers: { Origin: hostedOrigin } };
+      assert.equal((await request("GET", "/api/resume/assistant", 200, approved)).data.provider, "local");
+      await request("POST", route, 503, { ...approved, body });
+    } finally { restore(); }
   });
 
 });

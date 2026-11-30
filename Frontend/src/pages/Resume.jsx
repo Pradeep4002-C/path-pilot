@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Eye, FileText, Plus, Printer, Save, ScanSearch, Sparkles } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { BriefcaseBusiness, Check, Eye, FileText, Palette, Plus, Printer, Save, ScanSearch, Sparkles, UserRound } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore.js";
-import { emptyResume, readResumeDraft, resumeColors, resumeFonts, summaryTemplates, templateStyles, writeResumeDraft } from "../lib/resumeDraft.js";
+import { emptyResume, readResumeDraft, resumeColors, resumeFonts, summaryStarter, summaryTemplates, templateStyles, writeResumeDraft } from "../lib/resumeDraft.js";
 import { Button, Feedback, TextField } from "../public-site/Primitives.jsx";
-import { Badge, Page, PageHeading, Panel, SelectField, TextArea } from "../workspace/WorkspaceUi.jsx";
-import ResumeDocument from "../ResumeComponents/ResumeDocument.jsx";
-import ResumeAssistant from "../ResumeComponents/ResumeAssistant.jsx";
-import JobMatch from "../ResumeComponents/JobMatch.jsx";
-import { resumeMatchText } from "../lib/jobMatching.js";
+import { Badge, LoadingState, Page, PageHeading, Panel, SelectField, TextArea } from "../workspace/WorkspaceUi.jsx";
+import ResumeDocument from "../features/resume/ResumeDocument.jsx";
 import "./Resume.css";
 
-const steps = ["Style", "Personal info", "Experience & projects", "Final preview"];
+const ResumeAssistant = lazy(() => import("../features/resume/ResumeAssistant.jsx"));
+const JobMatch = lazy(() => import("../features/resume/JobMatch.jsx"));
+const steps = [["Style", Palette], ["Personal info", UserRound], ["Experience & projects", BriefcaseBusiness], ["Final preview", Eye]];
 const splitPane = "(min-width: 68rem)";
 const contactFields = [
   ["name", "Full name", "text", "name"], ["email", "Email", "email", "email"], ["phone", "Phone", "tel", "tel"],
@@ -49,7 +48,9 @@ export default function Resume() {
   }, []);
   const [ideas, setIdeas] = useState(null);
   const [assistant, setAssistant] = useState(null);
-  const [matchOpen, setMatchOpen] = useState(false);
+  const assistantTrigger = useRef(null);
+  const previewTrigger = useRef(null);
+  const [matchOpen, setMatchOpen] = useState(null);
   const [undo, setUndo] = useState(null);
   const [message, setMessage] = useState(draft ? { text: "Your local draft was restored.", tone: "notice" } :
     unavailable ? { text: "The browser could not restore a local draft." } : null);
@@ -61,6 +62,17 @@ export default function Resume() {
     const show = !previewOpen;
     setQuickView(show);
     if (show && !wide) requestAnimationFrame(() => previewTitle.current?.focus());
+    if (!show && !wide) requestAnimationFrame(() => previewTrigger.current?.focus());
+  }
+
+  function openAssistant(event, selection) {
+    assistantTrigger.current = event.currentTarget;
+    setAssistant(selection);
+  }
+
+  function dismissAssistant() {
+    setAssistant(null);
+    requestAnimationFrame(() => assistantTrigger.current?.focus());
   }
 
   function navigate(next) {
@@ -71,7 +83,7 @@ export default function Resume() {
   function save() {
     try {
       writeResumeDraft(localStorage, userId, { data, font, theme, template });
-      setMessage({ text: "Draft saved in this browser for your account.", tone: "notice" });
+      setMessage({ text: "Draft saved in this browser for your account.", tone: "success" });
     } catch {
       setMessage({ text: "Could not save the draft. Check your browser storage settings." });
     }
@@ -83,6 +95,10 @@ export default function Resume() {
   }
   function updateEntry(section, index, field, value) {
     setData((previous) => ({ ...previous, [section]: previous[section].map((entry, position) => position === index ? { ...entry, [field]: value } : entry) }));
+  }
+  function changeSummary(value) {
+    setData((current) => ({ ...current, summary: value }));
+    if (undo?.scope === "summary") setUndo(null);
   }
   function addEntry(section, fields) {
     const key = keyCounter.current++;
@@ -102,33 +118,35 @@ export default function Resume() {
     else updateEntry(target.section, target.index, "description", value);
   }
 
-  const missing = [
+  const missing = printed ? [
     !data.personalInfo.name.trim() && "name",
     ![data.personalInfo.email, data.personalInfo.phone].some((value) => value.trim()) && "email or phone",
     ![data.summary, ...data.skills, ...sections.flatMap(([section]) => data[section].flatMap(Object.values))].some((value) => value.trim()) && "at least one resume section",
-  ].filter(Boolean);
-  const suggestions = skillExamples.filter((skill) => !data.skills.some((known) => known.toLowerCase().includes(skill.toLowerCase()))).slice(0, 6);
+  ].filter(Boolean) : [];
+  const suggestions = step === 1 ? skillExamples.filter((skill) =>
+    !data.skills.some((known) => known.toLowerCase().includes(skill.toLowerCase()))).slice(0, 6) : [];
 
   return <Page className="resume-page">
-    <PageHeading label="Documents" title="Resume Studio" actions={<><Button variant="secondary" onClick={() => setMatchOpen(true)}><ScanSearch size={17} aria-hidden="true" /> Match a job</Button><Button variant="secondary" onClick={save}><Save size={17} aria-hidden="true" /> Save draft</Button></>}>
+    <PageHeading className="pp-feature-heading pp-tone-violet" icon={FileText} label="Documents" title="Resume Studio" actions={<><Button variant="secondary" onClick={() => setMatchOpen(true)}><ScanSearch size={17} aria-hidden="true" /> Match a job</Button><Button variant="secondary" onClick={save}><Save size={17} aria-hidden="true" /> Save draft</Button></>}>
       Build your resume, review the document, and print it when you’re ready.
     </PageHeading>
     <Feedback tone={message?.tone}>{message?.text}</Feedback>
-    {undo && <div className="pp-row" role="status"><span>Suggestion applied.</span><Button variant="quiet" onClick={() => { setAssistedValue(undo, undo.original); setUndo(null); }}>Restore original</Button></div>}
+    {undo && <div className="resume-applied pp-row"><span role="status"><Check size={17} aria-hidden="true" /> Suggestion applied.</span><Button variant="quiet" onClick={() => { setAssistedValue(undo, undo.original); setUndo(null); }}>Restore original</Button></div>}
     <nav className="resume-steps" aria-label="Resume editor steps">
-      {steps.map((label, index) => <button key={label} type="button" onClick={() => navigate(index)} aria-current={step === index ? "step" : undefined}>
-        <span aria-hidden="true">{index + 1}</span><strong>{label}</strong>
+      {steps.map(([label, Icon], index) => <button key={label} type="button" onClick={() => navigate(index)} aria-current={step === index ? "step" : undefined}>
+        <span aria-hidden="true"><Icon size={19} /></span><strong>{label}</strong>
       </button>)}
     </nav>
     <div className={printed ? "resume-work-area resume-work-area--review" : "resume-work-area"}>
       <div className="resume-editor pp-stack">
-        <h2 ref={editorTitle} tabIndex={-1} className="pp-work-h2">{steps[step]}</h2>
+        <h2 ref={editorTitle} tabIndex={-1} className="pp-work-h2">{steps[step][0]}</h2>
         {step === 0 && <>
-          <Panel title="Document template"><div className="resume-templates" role="group" aria-label="Resume template">
+          <Panel title="Document template" className="resume-template-panel"><div className="resume-templates" role="group" aria-label="Resume template">
             {templateStyles.map(([value, label, description]) => <button type="button" key={value} className="resume-template"
               aria-pressed={template === value} onClick={() => setTemplate(value)}>
               <span className={`resume-template-mark resume-template-mark--${value}`} aria-hidden="true"><i /><i /><i /></span>
               <span><strong>{label}</strong><small>{description}</small></span>
+              {template === value && <Check className="resume-template-selected" size={16} aria-hidden="true" />}
             </button>)}
           </div></Panel>
           <Panel title="Typography and color"><div className="pp-form-grid">
@@ -148,12 +166,17 @@ export default function Resume() {
                 setData((previous) => ({ ...previous, personalInfo: { ...previous.personalInfo, [field]: value } }));
               }} />)}
           </div></Panel>
-          <Panel title="Summary" description="Describe the role you want and the experience you bring.">
+          <Panel title="Summary" className="resume-summary-panel" description="Describe the role you want and the experience you bring.">
             <div className="pp-stack"><TextArea id="resume-summary" label="Professional summary" rows={4} value={data.summary}
-              onChange={(event) => setData({ ...data, summary: event.target.value })} />
-              <div className="pp-row"><Button variant="secondary" onClick={() => setAssistant({ scope: "summary", original: data.summary, source: [...summaryTemplates(data), ...data.experience.map(({ description }) => description), ...data.projects.map(({ description }) => description)].filter(Boolean).join("\n").slice(0, 1800) })}><Sparkles size={16} aria-hidden="true" /> AI writing assistant</Button><Button variant="secondary" onClick={() => setIdeas(summaryTemplates(data))}>Show summary templates</Button><Button variant="quiet" disabled={!data.summary} onClick={() => setData((current) => ({ ...current, summary: "" }))}>Clear summary</Button></div>
+              onChange={(event) => changeSummary(event.target.value)} />
+              <div className="pp-row resume-writing-actions">
+                <Button variant="secondary" onClick={(event) => openAssistant(event, { scope: "summary", original: data.summary, source: summaryStarter(data) })}><Sparkles size={16} aria-hidden="true" /> Writing Assistant</Button>
+                {data.summary.trim() && <Button variant="quiet" onClick={(event) => openAssistant(event, { scope: "summary", task: "summary-refine", original: data.summary, source: summaryStarter(data) })}>Polish summary</Button>}
+                <Button variant="secondary" onClick={() => setIdeas(summaryTemplates(data))}>Show summary templates</Button>
+                <Button variant="quiet" disabled={!data.summary} onClick={() => changeSummary("")}>Clear summary</Button>
+              </div>
               {ideas && (ideas.length ? <div className="pp-sample-choices">{ideas.map((idea) => <button key={idea} type="button"
-                onClick={() => { setData({ ...data, summary: idea }); setIdeas(null); }}>{idea}</button>)}</div> :
+                onClick={() => { changeSummary(idea); setIdeas(null); }}>{idea}</button>)}</div> :
                 <p role="status" className="pp-muted">Add skills, experience or education to generate a local suggestion from your entries.</p>)}
             </div>
           </Panel>
@@ -172,11 +195,14 @@ export default function Resume() {
             const key = entryKeys[section][index];
             return <fieldset className="resume-entry" key={key}><legend>{index + 1}. {singular}</legend>
               <div className="pp-form-grid">{fields.map(([field, label]) => {
-                const props = { id: `resume-${section}-${key}-${field}`, label, value: entry[field], onChange: (event) => updateEntry(section, index, field, event.target.value) };
+                const props = { id: `resume-${section}-${key}-${field}`, label, value: entry[field], onChange: (event) => {
+                  updateEntry(section, index, field, event.target.value);
+                  if (field === "description" && undo?.section === section && undo.index === index) setUndo(null);
+                } };
                 return field === "description" ? <div className="pp-wide" key={field}><TextArea rows={3} {...props} /></div> :
                   <TextField key={field} {...props} type={field === "link" ? "url" : "text"} />;
               })}</div>
-              {section !== "education" && <Button className="resume-remove" variant="secondary" onClick={() => setAssistant({ scope: section === "projects" ? "project" : "experience", section, index, original: entry.description, source: entry.description.slice(0, 1800) })}><Sparkles size={16} aria-hidden="true" /> Polish description</Button>}
+              {section !== "education" && <Button className="resume-remove" variant="secondary" onClick={(event) => openAssistant(event, { scope: section === "projects" ? "project" : "experience", section, index, original: entry.description, source: entry.description })}><Sparkles size={16} aria-hidden="true" /> Polish description</Button>}
               <Button className="resume-remove" variant="quiet" onClick={() => removeEntry(section, index)} aria-label={`Remove ${singular} ${index + 1}`}>Remove</Button>
             </fieldset>;
           })}
@@ -190,18 +216,21 @@ export default function Resume() {
         <div className="resume-editor-actions">
           {step > 0 && <Button variant="secondary" onClick={() => navigate(step - 1)}>Previous</Button>}
           {!printed && <Button className="resume-next" onClick={() => navigate(step + 1)}>{step === 2 ? "Review document" : "Next"}</Button>}
-          {!printed && <Button variant="secondary" className="resume-quick-preview" aria-expanded={previewOpen} aria-controls="resume-preview"
-            onClick={toggleQuickView}><Eye size={16} aria-hidden="true" />{previewOpen ? "Hide preview" : "Quick Preview"}</Button>}
+          {!printed && <button ref={previewTrigger} type="button" className="pp-button pp-button--secondary resume-quick-preview" aria-expanded={previewOpen} aria-controls="resume-preview"
+            onClick={toggleQuickView}><Eye size={16} aria-hidden="true" />{previewOpen ? "Hide preview" : "Quick Preview"}</button>}
         </div>
       </div>
       <section id="resume-preview" className={`resume-preview${previewOpen || printed ? " resume-preview--shown" : " resume-preview--hidden"}`} aria-label="Document preview">
         <div className="resume-preview-bar"><h2 ref={previewTitle} tabIndex={-1}><FileText size={17} aria-hidden="true" /> {printed ? "Final document" : "Live preview"}</h2>
-          <Badge>A4</Badge>{printed && !missing.length && <Check size={17} aria-label="Basic details present" />}</div>
-        <ResumeDocument data={data} template={template} theme={theme} font={font} printable={printed} />
+          <div className="pp-row"><Badge>A4</Badge>{printed && !missing.length && <Check size={17} aria-label="Basic details present" />}
+            {!printed && !wide && <Button variant="quiet" onClick={toggleQuickView}>Back to editor</Button>}</div></div>
+        {(previewOpen || printed) && <ResumeDocument data={data} template={template} theme={theme} font={font} printable={printed} />}
       </section>
     </div>
-    {assistant && <ResumeAssistant open scope={assistant.scope} source={assistant.source} original={assistant.original} onDismiss={() => setAssistant(null)}
-      onApply={(value) => { setAssistedValue(assistant, value); setUndo(assistant); setAssistant(null); }} />}
-    <JobMatch open={matchOpen} onDismiss={() => setMatchOpen(false)} resume={resumeMatchText(data)} />
+    <Suspense fallback={<LoadingState>Loading resume tools…</LoadingState>}>
+      {assistant && <ResumeAssistant open scope={assistant.scope} initialTask={assistant.task} source={assistant.source} original={assistant.original} onDismiss={dismissAssistant}
+        onApply={(value) => { setAssistedValue(assistant, value); setUndo(assistant); dismissAssistant(); }} />}
+      {matchOpen !== null && <JobMatch open={matchOpen} onDismiss={() => setMatchOpen(false)} draft={data} />}
+    </Suspense>
   </Page>;
 }

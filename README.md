@@ -1,221 +1,271 @@
-# 🚀 PathPilot
+<p align="center">
+  <img src="Frontend/public/pathpilot.svg" width="64" height="64" alt="PathPilot waypoint mark">
+</p>
+<h1 align="center">PathPilot</h1>
+<p align="center"><strong>Navigate your career. Build your future.</strong></p>
+<p align="center">A placement-preparation workspace for students to plan goals, build a resume, track applications and practice interviews with peers.</p>
+<p align="center">
+  <img alt="React" src="https://img.shields.io/badge/React-149ECA?style=flat-square">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-6452D2?style=flat-square">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-327B49?style=flat-square">
+  <img alt="MongoDB Atlas" src="https://img.shields.io/badge/MongoDB_Atlas-116149?style=flat-square">
+  <img alt="GroqCloud" src="https://img.shields.io/badge/GroqCloud-A93817?style=flat-square">
+</p>
+<p align="center"><strong>Private academic demonstration verified</strong> · Public deployment deferred</p>
+<p align="center">
+  <a href="#key-features">Features</a> ·
+  <a href="#ai-writing-assistant">Writing Assistant</a> ·
+  <a href="#visual-showcase">Gallery</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#getting-started">Setup</a> ·
+  <a href="#documentation">Docs</a>
+</p>
 
-PathPilot is a placement preparation workspace for tracking goals and applications, creating printable resumes, practicing interviews, and collaborating with peers. It combines manually recorded activity with transparent preparation analytics.
+![PathPilot dashboard with an upcoming system design goal, completion metrics and preparation shortcuts](docs/images/dashboard.webp)
 
----
+*The dashboard surfaces the next priority, upcoming reminders and recorded progress. All screenshots use fictional demonstration data.*
 
-## 🛠️ Tech Stack
+## Overview
 
-### 🌐 Frontend
-- React, Vite, React Router and JavaScript
-- Tailwind CSS, shared PathPilot tokens and Lucide icons
-- Zustand and Axios
+Placement preparation often spans a resume editor, spreadsheets, calendars and practice notes. PathPilot gives students one place to manage those activities and check how their preparation is progressing. Resume Studio combines structured editing and printable templates with an optional writing assistant that lets eligible users review cloud-generated suggestions before applying them.
 
-### 🖥️ Backend
-- Node.js
-- Express.js
-- REST APIs
+## Key features
 
-### 🗄️ Database
-- MongoDB
-- Mongoose
+| Workspace | What students can do |
+| --- | --- |
+| **Career planning** | Set goals with categories, priorities and deadlines. Record measurable progress, review in-app reminders and archive completed work. |
+| **Resume preparation** | Edit an account-scoped browser draft, preview five templates and export through the browser’s Save as PDF option. Compare a draft with a job description using recognized keywords and qualifications. |
+| **Placement pipeline** | Track opportunities across eight stages, filter and search records, and record deadlines and upcoming interviews. Browse illustrative placement listings and interview preparation resources. |
+| **Interview practice** | Browse 64 questions, reveal reference answers, mark questions for practice or revision, and keep private notes. |
+| **Student collaboration** | Publish discussions, edit or delete your own posts, like and comment, and bookmark threads. Join a one-to-one video practice room by meeting ID and use live call chat. |
+| **Personal workspace** | Review dashboard and readiness metrics drawn from recorded activity, update your Cloudinary profile image, and switch between light and dark themes on desktop or mobile. |
 
-### Resume tools
-- Optional server-side Hugging Face summarization for selected resume facts
-- Local summary templates, local keyword comparison and browser PDF output
+## AI Writing Assistant
 
-### 📞 Real-Time Communication
-- WebRTC (Peer-to-Peer video calling)
-- Socket.io (signaling & real-time communication)
+PathPilot uses **GroqCloud** with **`openai/gpt-oss-120b`** for genuine hosted generation on the private demonstration preview. The four actions draft a professional summary from supplied facts, improve a summary’s grammar and clarity, refine experience bullets, and improve project descriptions.
 
-### 🔐 Authentication
-- JWT (JSON Web Tokens)
-- Secure API middleware
+Hosted access requires a private direct IPv4 loopback connection, an operator-approved adult account, an age confirmation and consent for the selected excerpt. The backend screens the excerpt for sensitive content, sends only the selected statements, and checks the returned wording against the source facts. These checks aim to preserve claims, numbers and scope. Review each suggestion for accuracy before applying it.
 
----
+Compare the original and suggested wording, then apply or reject it. Restore the previous wording for the same field, cancel a pending request, or retry. Deterministic wording can also be requested from the PathPilot backend. Resume summary templates work in the browser.
 
-## ✨ Key Features
+```mermaid
+flowchart TD
+    Draft["Select text and request assistance"]
+    Draft -->|Hosted| Validate["Backend checks eligibility, consent and excerpt"]
+    Draft -->|Local| Local["Backend wording rules"]
+    Validate -->|Eligible| Groq["GroqCloud generation"]
+    Validate -.->|If unavailable, user can choose local| Local
+    Groq --> Compare["Review original and suggestion after fact checks"]
+    Local --> Compare
+    Compare -->|Apply| Update["Update field with undo"]
+    Compare -->|Reject| Keep["Keep current wording"]
+```
 
-### 🎯 Goals Page
-- Create personal or career goals
-- Set deadlines for each goal
-- Track progress over time
-- Improves productivity and focus
+The **job-description matcher** runs in the browser. It reports the share of unique recognized required or unclassified terms supported by the draft, with preferred criteria shown separately. **Readiness analytics** summarize recorded goals, saved resume basics, practice coverage and application data. Both use deterministic rules.
 
-<img width="1877" height="764" alt="Screenshot 2025-11-06 181516" src="https://github.com/user-attachments/assets/4c93397b-ecee-4d65-9deb-34ad31330007" />
+## Visual showcase
 
+**Plan and track.** The public landing page introduces the workspace. The Goals screen shows priorities, reminders and progress from fictional records. Select a gallery image to open the full-size capture.
 
----
+<p align="center">
+  <a href="docs/images/landing-page.webp"><img src="docs/images/landing-page.webp" width="48%" alt="Dark PathPilot landing page with placement preparation actions and an illustrative workspace"></a>
+  <a href="docs/images/goal-management.webp"><img src="docs/images/goal-management.webp" width="48%" alt="Goal management showing active and completed counts, reminders and progress charts"></a>
+</p>
 
-### Resume Builder
-- Editable resume wizard
-- Local summary templates based on user-provided facts
-- Multiple resume themes & layouts
-- Account-scoped browser drafts and print-ready output
- 
-<img width="1888" height="918" alt="Screenshot 2025-12-02 104204" src="https://github.com/user-attachments/assets/37a1ffe4-7b5d-4fa4-b95a-72c75c88095d" />
+**Build a resume and review wording.** Resume Studio keeps a live preview beside the editor at desktop widths. The Writing Assistant screenshot shows **deterministic local wording** in the comparison dialog.
 
+<p align="center">
+  <a href="docs/images/resume-studio.webp"><img src="docs/images/resume-studio.webp" width="48%" alt="Resume Studio contact and summary fields beside a live two-column resume preview"></a>
+  <a href="docs/images/writing-assistant.webp"><img src="docs/images/writing-assistant.webp" width="48%" alt="Writing Assistant comparing fictional original text with a deterministic local suggestion before Apply"></a>
+</p>
 
----
+**Prepare for the next stage.** The tracker groups records by status. The light-theme Question Bank shows a reference answer and private notes.
 
-### 🌍 Community Page
-- Knowledge-sharing platform inspired by Quora
-- Users can:
-  - Ask questions
-  - Share insights
-  - Comment and engage in discussions
-- Encourages peer learning and collaboration
+<p align="center">
+  <a href="docs/images/application-tracker.webp"><img src="docs/images/application-tracker.webp" width="48%" alt="Application Tracker with fictional opportunities grouped into stage columns"></a>
+  <a href="docs/images/question-bank.webp"><img src="docs/images/question-bank.webp" width="48%" alt="Light-theme Question Bank showing filters, a reference answer and a private note"></a>
+</p>
 
- 
-<img width="1901" height="919" alt="Screenshot 2025-11-06 181618" src="https://github.com/user-attachments/assets/8b1024ac-dae7-4843-96ff-dc79f0d817c9" />
+<details>
+<summary>See the mobile readiness dashboard</summary>
 
+<p align="center">
+  <img src="docs/images/mobile-readiness.webp" width="280" alt="Mobile placement readiness dashboard with goal, resume, interview and application metrics">
+</p>
 
----
+</details>
 
-### 📹 P2P Video Calling
-- Peer-to-peer video calls
-- Real-time communication
-- Ideal for:
-  - Mock interviews
-  - Peer discussions
-  - Mentorship sessions
+## System architecture
 
+```mermaid
+flowchart TD
+    A["Browser A · React workspace"]
+    B["Browser B · React workspace"]
+    API["Express REST API"]
+    Signal["Socket.IO signaling and chat"]
+    DB[("MongoDB Atlas · accounts, sessions and workspace records")]
+    Drafts[("Browser storage · account-scoped resume drafts")]
+    AI["GroqCloud · hosted wording"]
+    Images["Cloudinary · profile images"]
 
-<img width="1900" height="918" alt="Screenshot 2025-11-06 181426" src="https://github.com/user-attachments/assets/40a2dfc1-ae77-4ea0-96b0-834f5c5915f6" />
+    A <-->|"REST and session cookie"| API
+    API <-->|"Mongoose"| DB
+    A <-->|"Read and save drafts"| Drafts
+    API -->|"Selected statements after consent"| AI
+    API -->|"Validated image uploads"| Images
+    A <-->|"Socket events"| Signal
+    B <-->|"Socket events"| Signal
+    Signal -->|"Validate durable sessions"| DB
+    A <-->|"WebRTC audio and video"| B
+```
 
+The backend can use MongoDB Atlas or an explicitly configured local MongoDB instance. Socket.IO carries room events, chat and connection negotiation. WebRTC carries audio and video between browsers.
 
----
+## Technology stack
 
-## 🧠 Project Use Cases
-- Career planning & placement preparation
-- Resume building with AI assistance
-- Peer-to-peer mentorship
-- Collaborative learning environment
+| Layer | Technologies and responsibilities |
+| --- | --- |
+| Browser | **JavaScript**, **React**, **React Router** and **Vite** for views, routing and builds. **Tailwind CSS** and **Lucide** for styling and icons. **Zustand** and **Axios** for state and HTTP. |
+| API and data | **Node.js**, **Express** and **Mongoose** for REST routes and data access. **MongoDB Atlas** stores account and workspace data, including durable JWT session records. |
+| Integrations | **GroqCloud** generates hosted wording. **Cloudinary** stores profile images. **Socket.IO** handles authenticated room events and chat. **WebRTC** transports media. |
+| Verification | **Node.js test runner** for unit and integration tests, **Chromium** automation for browser workflows, **ESLint** for static checks and **Vite** for production builds. |
 
----
+## Repository structure
 
-## Installation and local development
+```text
+PathPilot/
+├── Backend/
+│   ├── scripts/             # Operator controls for hosted writing
+│   ├── src/
+│   │   ├── controllers/
+│   │   ├── data/            # Interview question catalog
+│   │   ├── lib/
+│   │   ├── middlewares/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   └── utils/
+│   └── test/
+├── Frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── features/resume/
+│   │   ├── lib/
+│   │   ├── pages/
+│   │   ├── public-site/
+│   │   ├── store/
+│   │   └── workspace/
+│   └── test/
+├── docs/
+│   └── images/              # README screenshots
+├── README.md
+└── start.bat
+```
 
-Use Node.js 22 and npm 10 or later, with MongoDB available on the development machine. From this repository:
+## Getting started
 
-```powershell
+Use **Node.js 22 and npm 10**, the versions used for verification. Obtain the private checkout or source bundle from the project owner. From the repository root, install both packages from their lockfiles.
+
+```sh
 npm --prefix Backend ci
 npm --prefix Frontend ci
 ```
 
-Create an ignored `Backend/.env` with local values. The values below are placeholders for a local installation.
+Copy [the backend example](Backend/.env.example) to `Backend/.env` and set the database URI and a fresh random JWT secret. For Atlas, use an authorized cluster and a database user with `readWrite` scoped to `pathpilot`. Allow the backend host’s access in Atlas, retain certificate verification and use `/pathpilot` in the connection string. For local development, start MongoDB separately and use the local URI below. Atlas-backed startup does not need a local MongoDB process.
 
-```dotenv
-MONGODB_URI=mongodb://127.0.0.1:27017/pathpilot_dev
-JWT_SECRET=replace-with-a-random-secret
-PORT=5000
-HOST=127.0.0.1
-CLIENT_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
-# Optional avatar uploads. Set all three variables together.
-# CLOUDINARY_CLOUD_NAME=
-# CLOUDINARY_API_KEY=
-# CLOUDINARY_API_SECRET=
-# Optional server-side resume summarization.
-# HF_API_TOKEN=
-# HF_SUMMARIZE_URL=
+### Environment configuration
+
+**Backend only** · Keep the file private. Copy only the example into version control.
+
+| Variable | Status | Purpose and safe example |
+| --- | --- | --- |
+| `MONGODB_URI` | Required | Database connection, for example `mongodb://127.0.0.1:27017/pathpilot_dev`. |
+| `JWT_SECRET` | Required | Set a random signing secret kept on the server. Production enforces at least 32 characters. |
+| `HOST`, `PORT`, `CLIENT_ORIGINS` | Development defaults | Use `127.0.0.1`, `5031` and `http://127.0.0.1:5176`. Set the host explicitly for hosted writing. The origin must match the browser URL exactly. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional | Supply all three from an authorized Cloudinary environment to enable avatars. Leave all blank to run without uploads. |
+| `CLOUDINARY_AVATAR_ASSET_FOLDER` | Optional | Configure the authorized asset folder for dynamic-folder uploads, for example `pathpilot-avatars`. |
+| `GROQ_HOSTED_ENABLED`, `GROQ_API_KEY`, `GROQ_MODEL` | Optional | Hosted writing defaults to `false`. For an eligible private preview, use `true`, a backend-only key and `openai/gpt-oss-120b`. |
+| `GROQ_APPROVED_ACCOUNT_IDS` | Optional legacy setting | Leave blank for new setups and use persisted operator approvals. A stored approval or revocation takes precedence. |
+
+**Frontend** · [The frontend example](Frontend/.env.example) lists optional configuration. All `VITE_` values are visible in the browser.
+
+| Variable | Status | Purpose and safe example |
+| --- | --- | --- |
+| `VITE_API_URL`, `VITE_SOCKET_URL` | Optional | Override REST or Socket.IO addresses for a custom setup. Defaults are `http://127.0.0.1:5031/api` and its origin when opened at the canonical address. |
+| `VITE_TERMS_URL`, `VITE_PRIVACY_URL` | Optional | Approved policy page URLs. Signup displays legal acceptance when both are configured. Leave blank for a local demo without those pages. |
+| `VITE_ICE_SERVERS` | Optional | JSON array of ICE server descriptors. Default STUN is available. Keep long-lived TURN secrets out of Vite configuration. |
+
+For a private hosted-writing demo, verify audience eligibility and the GroqCloud organization’s Global Zero Data Retention setting. Configure the backend variables and restart the backend. An authorized operator can grant or revoke access for an eligible adult account by replacing `ACCOUNT_ID` with that account’s identifier. Approval still requires the participant’s confirmation and consent in the app.
+
+```sh
+npm --prefix Backend run writing-access -- approve ACCOUNT_ID
+npm --prefix Backend run writing-access -- revoke ACCOUNT_ID
 ```
 
-Run `start.bat` on Windows, or start both commands in separate terminals:
+### Run with either startup method
 
-```powershell
-npm --prefix Backend run dev
-npm --prefix Frontend run dev
+**Manual.** Open separate terminals at the repository root.
+
+```sh
+# Terminal 1
+cd Backend
+npm run dev
 ```
 
-Open the URL printed by Vite. The backend waits for MongoDB and required configuration before listening. Its `GET /health` reports database readiness. Production requires a random JWT secret of at least 32 characters, HTTPS for the cookie, and an explicit deployment origin allowlist. Keep browser and API on the same site. If an HTTPS reverse proxy serves both the app and API, set `VITE_API_URL=/api` and forward `/socket.io/` with WebSocket support. For separate same-site hosts, set `VITE_API_URL` and optionally `VITE_SOCKET_URL` in the ignored `Frontend/.env` before building. The default uses the browser hostname, backend port 5000 and `/api`. Forward a client IP to the app only through a deliberately configured trusted proxy. The built-in limits use the immediate peer IP for anonymous HTTP requests.
+```sh
+# Terminal 2
+cd Frontend
+npm run dev
+```
 
-`VITE_TERMS_URL` and `VITE_PRIVACY_URL` can point to approved policy pages. Signup displays legal acceptance when both are available. The browser resume wizard uses local templates and per-account local drafts. The optional Hugging Face adapter is server-side. In Resume Studio, users review which text will be sent and explicitly apply or reject the returned suggestion. Drafts remain in the current browser until its site data is cleared. Legacy drafts saved under the old shared key are excluded from automatic restoration because their original account cannot be determined.
-
-STUN is configured by default. Deployments that need relay coverage can set `VITE_ICE_SERVERS` to a JSON array of WebRTC ICE server descriptors. Vite variables are visible to clients. Keep long-lived TURN secrets out of frontend configuration. Use short-lived credentials issued by the deployment. Calls require HTTPS or localhost for browser media permissions. A dropped signaling session ends the meeting locally and participants can start or join again. The current JWT session expires after seven days. Browser logout clears the local cookie and closes the active client socket. Server-wide token revocation and live migration of rooms would require additional session infrastructure.
-
-## Public design system
-
-The public landing page, account screens and public navigation share the `pp-site` shell in `Frontend/src/public-site`. Scope new public styles to that shell. Workspace pages and public demos reuse the same tokens and shared controls.
-
-### Tokens
-
-Use the semantic CSS variables from `public.css` in new components. Use the role of a color, rather than a specific swatch, to select a token.
-
-| Role | Variable | Dark | Light |
-| --- | --- | --- | --- |
-| Canvas | `--pp-bg` | `#090B10` | `#F8F9FE` |
-| Surface | `--pp-surface` | `#11151D` | `#FFFFFF` |
-| Elevated surface | `--pp-elevated` | `#1D2532` | `#EDF0FA` |
-| Primary text | `--pp-text` | `#F1F5F9` | `#151D30` |
-| Secondary text | `--pp-secondary` | `#AAB6C9` | `#46536B` |
-| Muted text | `--pp-muted` | `#929DB1` | `#59657C` |
-| Borders and field borders | `--pp-border`, `--pp-field-border` | `#30394A`, `#637188` | `#CCD3E3`, `#74839E` |
-| Accent | `--pp-accent` | `#A5ADFF` | `#4145B4` |
-| Primary action | `--pp-action` | `#B6BCFF` | `#454AC9` |
-| Hover and active | `--pp-action-hover`, `--pp-active` | `#CBD0FF`, `#24294A` | `#3539AF`, `#E1E5FF` |
-| Action text and focus | `--pp-action-text`, `--pp-focus` | `#161936`, `#B7BEFF` | `#FFFFFF`, `#434AC4` |
-| Success, warning and error | `--pp-success`, `--pp-warning`, `--pp-error` | `#82D7AC`, `#F1C174`, `#FFADBA` | `#116848`, `#7C4A0D`, `#9B2540` |
-| Disabled surface and text | `--pp-disabled`, `--pp-disabled-text` | `#323950`, `#BDC6DA` | `#E0E4F2`, `#505C75` |
-
-Typography uses Segoe UI Variable Text, Segoe UI, and system sans-serif fallbacks. Body type starts at 1 rem, form labels and navigation use .9 rem, and metadata uses smaller text. Display and section headings scale with `clamp()`. Use the 4 px spacing base, the 74 rem content width, responsive gutters, and the 10 px and 16 px radii. Borders separate normal surfaces. Elevation marks the hero illustration and the mobile disclosure. Public styles adapt at 30, 48, 56 and 64 rem.
-
-### Components and theme
-
-- Use `Container` and `SectionHeading` for page and section structure. Use `pp-card` for a surfaced feature group and a border separator for section transitions.
-- Use `ButtonLink` for navigation, `Button` for an action, and `IconButton` with a descriptive accessible name. Keep resulting controls at least 44 px high.
-- Use `TextField` and `PasswordField` for labels, hints and validation. Use `Feedback` for request errors and `LoadingLabel` for pending actions.
-- Use `Brand`, `PublicNavbar` and the shared footer for the public shell. The original waypoint mark also serves as the favicon. Product illustrations are explicitly labeled and use no external media.
-- The public shell reads `data-pp-theme` and defaults to dark. The existing `pathpilot-theme` key accepts the legacy `lemonade` and `dracula` values as well as `light` and `dark`. A saved choice applies to both shells. Both default to dark.
-
-### Workspace UI
-
-The authenticated shell uses a desktop sidebar and a mobile navigation drawer. Interviews and placement examples use the same page components for guests and signed-in users. Workspace controls and status feedback extend the public design tokens.
-
-Resume drafts are stored locally for the signed-in account. Choose Final preview and then Print / Save as PDF to export the document. Practice rooms use the existing one-to-one Socket.IO and WebRTC flow. Placement listings and interview feedback examples are illustrative.
-- Public interaction respects reduced motion. Use semantic focus indicators and provide text with meaningful status colors. Check dark and light surfaces at 320 px before adding more complex content.
-
-## Preparation modules
-
-| Module | What it does | Storage |
-| --- | --- | --- |
-| Resume writing assistant | Uses the existing Hugging Face summarization route to help prioritize supplied facts for a draft summary. When polishing, it keeps the selected claims and normalizes capitalization, punctuation and line breaks, with a small set of wording substitutions that preserve the original action. The comparison offers Apply, Reject and Restore original. | Resume remains account-scoped in browser storage. Only the selected text is sent externally after an explicit request. |
-| Resume and job match | Finds supported skills and phrases using case-insensitive normalized tokens and aliases. Coverage is unique detected terms present in the resume divided by all unique recognized terms in the job title and description, rounded to a percentage. Unsupported descriptions show no percentage. | Runs locally. The pasted description lasts for the editor visit. |
-| Application tracker | Manually records opportunity details, eight stages, deadlines and follow-ups. Includes board and list, search, filtering, and editing. | Account-scoped MongoDB records. |
-| Goal reminders | Compares the browser's local calendar date with each target date. Active deadlines through seven days and high-priority deadlines through two weeks appear with due-today and overdue indicators. Completed and archived records are excluded. In-progress goals with zero recorded progress and an imminent or overdue deadline receive a progress prompt. | Derived from existing goals while PathPilot is open. |
-| Interview question bank | 64 original questions across nine categories, searchable by question or tag, with answer reveal, practice and revision flags, and notes. | Versioned server catalog. Per-user notes and markers persist in MongoDB. |
-| Community bookmarks | Saves discussions to the signed-in account. Deleted posts are excluded from the saved view. | Account-scoped MongoDB relationship. |
-| Placement readiness | Shows goal completion, saved-resume basics, self-reported interview practice, application stages, and deadlines. | Computed from existing data. Draft metrics remain browser-local. |
-
-Goal completion is completed non-archived goals divided by all non-archived goals. The status chart includes archived goals as a separate group. Resume basics checks name, email or phone, and any populated content section. Interview coverage uses the number of marked questions divided by the active catalog count per category. Pipeline shares use stage count divided by all tracked applications. Deadline metrics count saved application deadlines and scheduled interview or assessment dates on open applications. Analytics describe preparation activity and do not predict hiring outcomes.
-
-### Optional AI provider setup
-
-Set `HF_API_TOKEN` on the backend with inference access. The default uses Hugging Face HF Inference and `facebook/bart-large-cnn`. Set `HF_SUMMARIZE_URL` to a trusted HTTPS summarization endpoint with the compatible request and response shape if the default is unavailable. Use an endpoint that accepts `inputs` and returns `summary_text`. Provider responses are time- and length-bounded. For the contextual assistant, PathPilot uses only sentences from the selected input in the displayed suggestion. It removes common email, phone and URL formats before sending. Review the text for addresses or identifying details embedded in descriptions. When provider credentials or capacity are unavailable, the editor and local templates remain available. Local automated verification uses a controlled provider stub.
-
-### Data and ownership
-
-The existing User, Goal, CommunityPost and Resume models retain their schemas. No existing records need a migration.
-
-| Collection | Owner and relationships | Index and lifecycle |
-| --- | --- | --- |
-| Application | Required User reference | Owner/update and owner/stage/date indexes. Users create, edit and delete their own records. Dates use UTC midnight to represent calendar days. |
-| InterviewProgress | Required User reference and catalog question ID | Unique owner/question pair. The catalog is shared and does not get duplicated in user records. |
-| Bookmark | Required User and CommunityPost references | Unique owner/post pair, indexed by owner and creation date. Removing a bookmark is idempotent. Bookmarks pointing to deleted posts are hidden on reads. |
-
-The private routes use cookie authentication and database-level ownership filters. Each application list page returns up to 100 records and account-wide stage totals. Deadline previews return up to 12 records per type plus exact upcoming/overdue counts. Bookmark listings page results and omit deleted posts. Provider requests use the existing authenticated per-account rate limit.
-
-Source attribution for the inherited project and the WebRTC tutorial remains in the repository history, the frontend [source credits](Frontend/src/README.md), and the applicable package notices.
-
-## Verification
+**Windows launcher.** Run the optional launcher from the repository root. It starts those same npm development commands.
 
 ```powershell
+.\start.bat
+```
+
+Open [the frontend on port 5176](http://127.0.0.1:5176). The API listens on port **5031** and exposes [database readiness at `/health`](http://127.0.0.1:5031/health).
+
+<details>
+<summary>Troubleshooting startup</summary>
+
+- **Port in use.** Stop the previous PathPilot processes or choose an intentional custom pairing. Vite uses a strict port. Changing addresses requires a matching `CLIENT_ORIGINS`, API URL and Socket.IO origin.
+- **API unreachable.** Check `/health`, load the frontend at the exact loopback URL shown above, and remove stale shell overrides. Shell variables take precedence over `Backend/.env`. Replace any older port setting with `5031` for the canonical preview.
+- **Database unavailable.** Check that `Backend/.env` exists. For Atlas, verify the database user, URL-encoded password, database path and network access. For local MongoDB, check that the instance is listening at the configured address.
+- **Hosted writing unavailable.** Check the model, enabled flag, backend key, explicit loopback host, exact origin and persisted account approval. Hosted mode is disabled in production and forwarded requests are ineligible. Local wording remains available.
+
+</details>
+
+## Security and verification
+
+Passwords are hashed with **bcrypt**. Sign-in issues a seven-day **HS256 JWT** in an HttpOnly, SameSite=Strict cookie, with Secure enabled in production. Protected requests validate the signed token and its MongoDB session. Logout revokes the current session in MongoDB before clearing its cookie, so revocation survives an API restart. Socket.IO validates sessions at connection and before protected events. The API checks record ownership, validates input and rate-limits routes including sign-in, photo upload and resume assistance. External-service credentials stay on the backend. [API and authentication details](docs/API.md#authentication-sessions)
+
+```sh
 npm --prefix Backend test
 npm --prefix Frontend test
 npm --prefix Frontend run lint
 npm --prefix Frontend run build
-npm --prefix Backend audit
-npm --prefix Frontend audit
-git diff --check
 ```
 
-Backend integration tests launch a fresh MongoDB process on loopback using a temporary database directory and stub both cloud services. Put `mongod` on PATH or set `MONGOD_BINARY` to its executable. Install both packages before running the suite because the signaling tests use the frontend Socket.IO client. The tests do not read either app's local environment files. Source credits in the frontend tutorial README and package notices still apply.
+Install both packages before testing. Backend integration tests need `mongod` on PATH or set via `MONGOD_BINARY`. They launch a temporary local MongoDB instance and stub GroqCloud and Cloudinary.
+
+- **Final startup follow-up:** 27 backend tests and 11 frontend tests passed, plus ESLint and the production build. Both startup methods passed independent cold starts with Atlas, authentication, Cloudinary, Socket.IO and genuine Groq summary polishing.
+- **Preceding comprehensive audit:** 32 Chromium scenarios passed, 72 route/theme/viewport combinations were checked and all five resume templates were exported and inspected. Five confirmed defects were fixed across that audit and the startup follow-up. The full browser suite was last run before the startup correction.
+
+## Project status and limits
+
+- Resume drafts stay in the current browser, scoped to the signed-in account. Export a PDF to keep a portable copy.
+- The local keyword checker covers recognized terms and qualifications. It provides no certified ATS assessment. Readiness figures describe preparation activity rather than hiring outcomes.
+- Hosted writing is limited to the eligible private preview. Peer video calling was verified on loopback with synthetic devices. Cross-network WebRTC and TURN, provider load, production controls and full accessibility conformance remain unverified.
+- Public deployment is deferred until after academic submission. Potential follow-up includes deployment privacy and security review, real-network calling checks and broader accessibility testing. [Release considerations](docs/RELEASE.md)
+
+## Documentation
+
+- [API reference](docs/API.md) — REST contracts, data relationships, session handling and signaling.
+- [Development roadmap](docs/ROADMAP.md) — Completed milestones, verified scope and acceptance criteria.
+- [Release notes](docs/RELEASE.md) — Private demonstration checks, operational requirements and publication considerations.
+- [Attribution](docs/ATTRIBUTION.md) — Inherited WebRTC tutorial credit and source references.
+
+## Attribution
+
+PathPilot builds on an inherited application. The current work extends its placement preparation workflows and updates the interface, session handling and validation. Repository history and the canonical attribution document preserve the inherited implementation credits, including the Fireship WebRTC tutorial. The available history does not establish project-wide redistribution rights. Confirm the applicable terms or obtain permission before public publication. [Inherited PathPilot repository](https://github.com/Pradeep4002-C/path_pilot) · [Canonical attribution](docs/ATTRIBUTION.md)

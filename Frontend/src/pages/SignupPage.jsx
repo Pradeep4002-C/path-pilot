@@ -49,7 +49,7 @@ export default function SignupPage() {
     void signup({ fullName, email, password });
   }
 
-  return <AuthLayout title="Create your account" description="Give your placement preparation a place to start.">
+  return <AuthLayout mode="signup" title="Create your account" description="Give your placement preparation a place to start.">
     <form className="pp-auth-form" onSubmit={submit} noValidate aria-busy={pending}>
       <Feedback>{serverError}</Feedback>
       <TextField

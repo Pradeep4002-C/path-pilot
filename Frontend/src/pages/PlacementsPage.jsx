@@ -26,24 +26,24 @@ export default function PlacementsPage() {
   const signedIn = useAuthStore((state) => Boolean(state.authUser?._id));
   const [index, setIndex] = useState(0);
   const company = companies[index];
-  return <Page>
-    <PageHeading label="Explore roles" title="Placement opportunities"
+  return <Page className="pp-placement-page">
+    <PageHeading className="pp-feature-heading pp-tone-amber" icon={Briefcase} label="Explore roles" title="Placement opportunities"
       actions={<>{signedIn && <ButtonLink to="/applications" variant="secondary">Application tracker</ButtonLink>}<ButtonLink to={signedIn ? "/goals" : "/signup"}>{signedIn ? "Plan your goals" : "Join PathPilot"} <ArrowRight size={17} aria-hidden="true" /></ButtonLink></>}>
       Explore example employers and compare the responsibilities of different roles.
     </PageHeading>
     <div className="pp-stack">
       <Feedback tone="notice">These are illustrative and historical examples. Live vacancies and applications are unavailable.</Feedback>
       <div className="pp-sample-layout">
-        <Panel title="Sample employers"><div className="pp-sample-choices" role="group" aria-label="Select an example employer">
+        <Panel title="Sample employers" className="pp-placement-select"><div className="pp-sample-choices" role="group" aria-label="Select an example employer">
           {companies.map(({ name, roles }, choice) => <button key={name} type="button" aria-pressed={choice === index}
             aria-controls="employer-roles" onClick={() => setIndex(choice)}>{name}<span>{roles.length} roles</span></button>)}
         </div></Panel>
-        <div id="employer-roles"><Panel title={company.name} actions={<Badge tone="accent">Example employer</Badge>}>
+        <div id="employer-roles"><Panel title={company.name} className="pp-placement-detail" actions={<Badge tone="accent">Example employer</Badge>}>
           <div className="pp-stack">
             <p className="pp-row pp-muted"><MapPin size={17} aria-hidden="true" /> {company.location}</p>
             <p className="pp-row pp-muted"><CalendarDays size={17} aria-hidden="true" /> Example deadline · {company.deadline}</p>
             <ul className="pp-work-list">{company.roles.map(([role, description]) => <li key={role}>
-              <div className="pp-row"><Briefcase size={17} aria-hidden="true" /><h3><strong>{role}</strong></h3></div>
+              <div className="pp-row"><span className="pp-feature-icon"><Briefcase size={17} aria-hidden="true" /></span><h3><strong>{role}</strong></h3></div>
               <p className="pp-muted">{description}</p>
             </li>)}</ul>
           </div>

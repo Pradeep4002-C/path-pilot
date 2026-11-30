@@ -19,7 +19,8 @@ const UserSchema = mongoose.Schema(
     profilePic: {
       type: String,
       default: "",
-    }
+    },
+    hostedWritingAccess: { type: String, enum: ["approved", "revoked"] },
   },
   { timestamps: true }
 );

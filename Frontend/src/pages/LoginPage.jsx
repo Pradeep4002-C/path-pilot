@@ -39,7 +39,7 @@ export default function LoginPage() {
     void login({ email, password: fields.password });
   }
 
-  return <AuthLayout title="Welcome back" description="Log in to your PathPilot workspace.">
+  return <AuthLayout mode="login" title="Welcome back" description="Log in to your PathPilot workspace.">
     {sessionExpired && <Feedback tone="notice">Your session expired. Log in again to continue.</Feedback>}
     <form className="pp-auth-form" onSubmit={submit} noValidate aria-busy={pending}>
       <Feedback>{serverError}</Feedback>

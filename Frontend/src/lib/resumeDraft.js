@@ -66,3 +66,15 @@ export function summaryTemplates(data) {
     degrees.length ? `Education: ${degrees.join(", ")}.` : "",
   ].filter(Boolean);
 }
+
+export function summaryStarter(data) {
+  const sources = [...data.experience, ...data.projects].map(({ description }) => description);
+  const selected = [];
+  for (const source of [...sources, ...summaryTemplates(data)]) {
+    const text = source?.trim().replace(/\r?\n(?:[\t ]*\r?\n)+/gu, "\n");
+    if (!text || !/[\p{L}\p{N}]/u.test(text) || [...selected, text].join("\n\n").length > 1800) continue;
+    selected.push(text);
+    if (selected.length === 3) break;
+  }
+  return selected.join("\n\n");
+}

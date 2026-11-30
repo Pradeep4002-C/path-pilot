@@ -10,8 +10,8 @@ const steps = [
 ];
 
 export default function ResumeDemo() {
-  return <Page>
-    <PageHeading label="Product demo" title="Resume Studio demo" actions={<ButtonLink to="/resume">Open Resume Studio <ArrowRight size={17} aria-hidden="true" /></ButtonLink>}>
+  return <Page className="pp-resume-demo">
+    <PageHeading className="pp-feature-heading pp-tone-violet" icon={FileText} label="Product demo" title="Resume Studio demo" actions={<ButtonLink to="/resume">Open Resume Studio <ArrowRight size={17} aria-hidden="true" /></ButtonLink>}>
       See how Resume Studio organizes the information you provide into a printable document.
     </PageHeading>
     <div className="pp-sample-layout">
@@ -20,7 +20,7 @@ export default function ResumeDemo() {
           <span className="pp-feature-icon"><Icon size={18} aria-hidden="true" /></span><div><strong>{title}</strong><p className="pp-muted">{description}</p></div>
         </li>)}
       </ul></Panel>
-      <Panel title="Sample document" actions={<Badge tone="accent">Illustrative</Badge>}><ProductIllustration example="resume" /></Panel>
+      <Panel title="Sample document" className="pp-demo-document-panel" actions={<Badge tone="accent">Illustrative</Badge>}><ProductIllustration example="resume" /></Panel>
     </div>
   </Page>;
 }

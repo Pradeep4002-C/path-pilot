@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "writing-access": "node scripts/writingAccess.js",
     "test": "node --test"
   },
   "author": "",

@@ -1,8 +1,9 @@
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
 import User from '../models/User.model.js';
 import { getAllowedOrigins } from './config.js';
 import { randomUUID } from 'node:crypto';
+import { publicAvatarUrl } from "./cloudinary.js";
+import { activeSessionExpiry, verifySessionToken } from "./authSession.js";
 
 // Room ids accepted from clients (socket.io auto-generated ids / our uuid /
 // the previous firebase-style ids). Kept deliberately strict so a client
@@ -11,6 +12,7 @@ const ROOM_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 
 // A room holds at most two participants (one-to-one video calling).
 const MAX_ROOM_SIZE = 2;
+const sessionRoom = (sid, userId) => `auth-session:${userId}:${sid}`;
 
 function parseCookies(header = "") {
     const out = Object.create(null);
@@ -31,9 +33,9 @@ function parseCookies(header = "") {
 }
 
 // Only expose non-sensitive profile fields over the signalling channel.
-const publicUser = (user) => ({ id: String(user._id ?? user.id), fullName: user.fullName });
+const publicUser = (user) => ({ id: String(user._id ?? user.id), fullName: user.fullName, profilePic: publicAvatarUrl(user.profilePic) });
 
-export function initSocket(httpServer) {
+export function initSocket(httpServer, app) {
     const rooms = new Map();
     const allowedOrigins = getAllowedOrigins();
     const io = new Server(httpServer, {
@@ -45,25 +47,29 @@ export function initSocket(httpServer) {
             methods: ["GET", "POST"],
         },
     });
+    app?.set("disconnectSession", (sid, userId) => {
+        io.local.in(sessionRoom(sid, userId)).disconnectSockets(true);
+    });
+    app?.set("publishAvatar", (account) => {
+        const profile = publicUser(account);
+        for (const socket of io.sockets.sockets.values()) {
+            if (socket.data.user?.id !== profile.id) continue;
+            Object.assign(socket.data.user, profile);
+            if (socket.data.roomId) socket.to(socket.data.roomId).emit("peer-profile", profile);
+        }
+    });
 
-    // Every signalling connection must be an authenticated PathPilot user.
-    // We reuse the existing JWT (httpOnly `jwt` cookie, or an explicit token)
-    // and the same secret as the REST API.
+    // Handshakes use the same signed session and database checks as the API.
     io.use(async (socket, next) => {
         try {
-            let token = null;
             const cookies = parseCookies(socket.handshake.headers?.cookie);
-            if (cookies.jwt) token = cookies.jwt;
-            else if (socket.handshake.auth?.token) token = socket.handshake.auth.token;
-
-            if (!token) return next(new Error("UNAUTHORIZED"));
-
-            const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
-            if (!Number.isFinite(decoded.exp)) return next(new Error("UNAUTHORIZED"));
-            socket.data.expiresAt = decoded.exp * 1000;
-            const user = await User.findById(decoded.userId).select("_id fullName");
-            if (!user) return next(new Error("UNAUTHORIZED"));
-
+            const session = verifySessionToken(cookies.jwt || socket.handshake.auth?.token);
+            const expiresAt = session && await activeSessionExpiry(session);
+            if (!expiresAt) return next(new Error("UNAUTHORIZED"));
+            const user = await User.findById(session.userId).select("_id fullName profilePic");
+            if (!user || expiresAt <= Date.now()) return next(new Error("UNAUTHORIZED"));
+            socket.data.session = session;
+            socket.data.expiresAt = expiresAt;
             socket.data.user = publicUser(user);
             next();
         } catch {
@@ -87,6 +93,21 @@ export function initSocket(httpServer) {
     };
 
     io.on("connection", (socket) => {
+        const session = socket.data.session;
+        socket.join(sessionRoom(session.sid, session.userId));
+        const validateConnection = async () => {
+            if (!socket.connected) return false;
+            try {
+                if (await activeSessionExpiry(session)) return socket.connected;
+            } catch {
+                // Storage failure must also prevent protected events.
+            }
+            socket.disconnect(true);
+            return false;
+        };
+        // Re-check after joining the private session room to cover logout during
+        // the handshake. Serialize subsequent checks to preserve packet order.
+        let pending = validateConnection();
         const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
         expiry.unref();
         let events = 0;
@@ -98,7 +119,9 @@ export function initSocket(httpServer) {
                 socket.disconnect(true);
                 return;
             }
-            next();
+            pending = pending.then(async () => {
+                if (await validateConnection()) next();
+            });
         });
         const reply = (cb, payload) => {
             if (typeof cb === "function") cb(payload);
@@ -122,7 +145,8 @@ export function initSocket(httpServer) {
             }
             const room = getRoom(roomId);
             if (!room) return reply(cb, { ok: false, error: "ROOM_NOT_FOUND" });
-            if (!room.has(socket.id) && room.size >= MAX_ROOM_SIZE) return reply(cb, { ok: false, error: "ROOM_FULL" });
+            const isMember = room.has(socket.id);
+            if (!isMember && room.size >= MAX_ROOM_SIZE) return reply(cb, { ok: false, error: "ROOM_FULL" });
 
             if (socket.data.roomId && socket.data.roomId !== roomId) removeFromRoom(socket);
 
@@ -130,9 +154,7 @@ export function initSocket(httpServer) {
             socket.join(roomId);
             socket.data.roomId = roomId;
 
-            // Tell the existing participant(s) someone joined, and give the
-            // newcomer the public info of everyone already in the room.
-            socket.to(roomId).emit("peer-joined", { socketId: socket.id, user: socket.data.user });
+            if (!isMember) socket.to(roomId).emit("peer-joined", { socketId: socket.id, user: socket.data.user });
             const peers = [...room.entries()]
                 .filter(([id]) => id !== socket.id)
                 .map(([, user]) => user);
@@ -180,7 +202,7 @@ export function initSocket(httpServer) {
             socket.to(roomId).emit("chat-message", {
                 socketId: socket.id,
                 text: text.slice(0, 2000),
-                user: socket.data.user,
+                user: { id: socket.data.user.id, fullName: socket.data.user.fullName },
                 sentAt: Date.now(),
             });
         });

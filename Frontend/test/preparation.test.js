@@ -10,7 +10,7 @@ test("keyword matching separates technical terms, recognizes phrases and counts 
   assert.deepEqual(result.matched, ["C++", "C#", "JavaScript", "Node.js", "REST APIs"]);
   assert.deepEqual(result.missing, ["C", "Java", "Python"]);
   assert.equal(result.coverage, 63);
-  assert.deepEqual(matchJob("", ""), { matched: [], keywords: [], missing: [], coverage: null });
+  assert.deepEqual(matchJob("", ""), { matched: [], keywords: [], missing: [], required: [], optional: [], coverage: null });
   assert.deepEqual(matchJob("Expressive, Postgres", "Express.js PostgreSQL").matched, ["PostgreSQL"]);
   assert.equal(matchJob("Used Docker", "Collaborative and motivated", "Docker").coverage, 100);
   const draft = emptyResume();
@@ -50,4 +50,23 @@ test("readiness metrics count valid practiced IDs and keep optional resume secti
   const rows = [{ _id: "1", stage: "Saved", deadline: "2026-11-03" }, { _id: "2", stage: "Interview", deadline: "2026-11-01", nextEventOn: "2026-11-04" },
     { _id: "3", stage: "Withdrawn", nextEventOn: "2026-11-01" }];
   assert.deepEqual(applicationDeadlines(rows, "2026-11-01").map(({ id, days }) => [id, days]), [["1", 2], ["2", 3]]);
+});
+
+
+test("keyword evaluation separates explicit negation, aliases and related skills", () => {
+  const examples = [
+    ["Shipped React and JavaScript features.", "React and JS", ["JavaScript", "React"]],
+    ["Developed RESTful web services.", "Experience building backend APIs.", []],
+    ["Built with JavaScript.", "Java", []],
+    ["Used C++ and C sharp.", "C, C++, and C#", ["C++", "C#"]],
+    ["No experience with Docker or Kubernetes, but used Git.", "Docker, Kubernetes, Git", ["Git"]],
+    ["I have not used React. Built with Node.js.", "React and Node.js", ["Node.js"]],
+    ["Interested in Design Thinking.", "Python and AWS", []],
+    ["PostgreSQL experience", "MySQL required.", []],
+    ["MongoDB: no experience. Wrote SQL queries.", "MongoDB and SQL", ["SQL"]],
+    ["No experience with React. Later used React for a project.", "React", ["React"]],
+  ];
+  for (const [resume, job, expected] of examples) {
+    assert.deepEqual(matchJob(resume, job).matched, expected, resume + " | " + job);
+  }
 });

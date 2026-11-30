@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
-import { Check, Copy, Grid3x3, Hand, Maximize2, MessageSquare, Mic, MicOff, Minimize2, Monitor, MonitorOff, PhoneOff, User, Users, Video, VideoOff, X } from "lucide-react";
+import { Check, Copy, Grid3x3, Hand, Maximize2, MessageSquare, Mic, MicOff, Minimize2, Monitor, MonitorOff, PhoneOff, ShieldCheck, User, Users, Video, VideoOff, X } from "lucide-react";
 import { Button, Feedback, IconButton, LoadingLabel, TextField } from "../public-site/Primitives.jsx";
 import { Badge, Dialog, LoadingState, Page, PageHeading } from "../workspace/WorkspaceUi.jsx";
-import "../VideoCall.css";
+import "./VideoCall.css";
 import { socket } from '../lib/socket';
 import { getIceServers } from '../lib/config.js';
 import { useAuthStore } from '../store/useAuthStore';
+import Avatar from "../components/Avatar.jsx";
 
 const servers = { iceServers: getIceServers() };
 
@@ -20,6 +21,7 @@ const VideoCall = () => {
   const [callStatus, setCallStatus] = useState('idle');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -27,7 +29,7 @@ const VideoCall = () => {
   const [showParticipants, setShowParticipants] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // grid or speaker
-  const [connectionQuality, setConnectionQuality] = useState('excellent');
+  const [connectionQuality, setConnectionQuality] = useState(null);
   const [callDuration, setCallDuration] = useState(0);
   const [handRaised, setHandRaised] = useState(false);
   const [remoteHandRaised, setRemoteHandRaised] = useState(false);
@@ -45,6 +47,8 @@ const VideoCall = () => {
   const remoteVideoRef = useRef(null);
   const containerRef = useRef(null);
   const callTimerRef = useRef(null);
+  const meetingHeading = useRef(null);
+  const deviceButton = useRef(null);
 
   // Refs that the signalling handlers read so they never see stale closures.
   const pcRef = useRef(null);
@@ -125,7 +129,8 @@ const VideoCall = () => {
   }, [callStatus]);
 
   const ensureSocket = useCallback(() => {
-    if (!socket.connected) socket.connect();
+    // The transport can be open while the server is still checking the session.
+    if (!socket.active) socket.connect();
     return socket;
   }, []);
 
@@ -180,6 +185,13 @@ const VideoCall = () => {
       if (state === 'connected') {
         setCallStatus('connected');
         setError('');
+        const currentStream = localStreamRef.current;
+        if (socket.connected && roomIdRef.current && currentStream) {
+          socket.emit('media-state', {
+            isAudioEnabled: currentStream.getAudioTracks().some((track) => track.enabled),
+            isVideoEnabled: currentStream.getVideoTracks().some((track) => track.enabled),
+          });
+        }
       } else if (state === 'failed') {
         setCallStatus('interrupted');
         setError('The call connection failed. End this call and try again.');
@@ -239,7 +251,10 @@ const VideoCall = () => {
     setHandRaised(false);
     setIsAudioEnabled(true);
     setIsVideoEnabled(true);
-    setError(message);
+    setError('');
+    setNotice(message);
+    setConnectionQuality(null);
+    requestAnimationFrame(() => deviceButton.current?.focus());
   }, [pendingMedia]);
 
   useEffect(() => {
@@ -338,7 +353,9 @@ const VideoCall = () => {
       setChatMessages((prev) => [...prev, message]);
     };
 
+    const onPeerProfile = (profile) => setRemoteUser((previous) => previous?.id === profile?.id ? profile : previous);
     s.on('peer-joined', onPeerJoined);
+    s.on('peer-profile', onPeerProfile);
     s.on('signal', onSignal);
     s.on('peer-left', onPeerLeft);
     s.on('disconnect', onDisconnect);
@@ -349,6 +366,7 @@ const VideoCall = () => {
 
     return () => {
       s.off('peer-joined', onPeerJoined);
+      s.off('peer-profile', onPeerProfile);
       s.off('signal', onSignal);
       s.off('peer-left', onPeerLeft);
       s.off('disconnect', onDisconnect);
@@ -403,6 +421,7 @@ const VideoCall = () => {
     const request = ++pendingMedia.id;
     try {
       setError('');
+      setNotice('');
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: 1280, height: 720 },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -641,6 +660,9 @@ const VideoCall = () => {
   };
 
   const active = ["connecting", "connected", "interrupted"].includes(callStatus) && !showJoinModal;
+  useEffect(() => {
+    if (active) meetingHeading.current?.focus({ preventScroll: true });
+  }, [active]);
   const connected = callStatus === "connected";
   const starting = showJoinModal && callStatus === "connecting";
   const name = userName.trim() || authUser?.fullName || "You";
@@ -650,17 +672,18 @@ const VideoCall = () => {
   const camera = { icon: isVideoEnabled ? Video : VideoOff, label: isVideoEnabled ? "Turn off camera" : "Turn on camera", pressed: !isVideoEnabled, onClick: toggleVideo };
 
   return <Page className="pp-meeting-page">
-    <PageHeading label="Practice together" title="Video calls">
+    <PageHeading className="pp-feature-heading pp-tone-blue" icon={Video} label="Practice together" title="Video calls">
       {active ? "Practice with your peer in a one-to-one meeting." : "Check your camera and microphone, then create or join a peer practice call."}
     </PageHeading>
-    <div className="pp-meeting" ref={containerRef}>
+    <div className="pp-meeting" data-meeting-state={active ? "active" : "preflight"} ref={containerRef}>
       <div className="pp-meeting-header">
         <div className="pp-row"><span className="pp-feature-icon"><Video size={18} aria-hidden="true" /></span><div>
-          <h2>Peer practice room</h2><span className="pp-muted">{connected ? formatDuration(callDuration) : "One-to-one video"}</span>
+          <h2 ref={meetingHeading} tabIndex={-1}>Peer practice room</h2><span className="pp-muted">{connected ? formatDuration(callDuration) : "One-to-one video"}</span>
         </div></div>
         <div className="pp-row" aria-live="polite"><Badge tone={connected ? "success" : callStatus === "interrupted" ? "warning" : "neutral"}>{status}</Badge>
-          {connected && <Badge>Connection: {connectionQuality}</Badge>}</div>
+          {connected && connectionQuality && <Badge>Connection: {connectionQuality}</Badge>}</div>
       </div>
+      {!showJoinModal && notice && <Feedback tone="notice">{notice}</Feedback>}
       {!showJoinModal && error && <div className="pp-row"><Feedback>{error}</Feedback><Button variant="quiet" onClick={() => setError("")}>Dismiss error</Button></div>}
       {active && callId && <div className="pp-meeting-code"><div><span>Meeting ID</span><code>{callId}</code></div>
         <Button variant="secondary" onClick={copyCallId}>{copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}{copied ? "Copied" : "Copy meeting ID"}</Button>
@@ -670,15 +693,15 @@ const VideoCall = () => {
           <div className={`pp-meeting-tiles${active ? " pp-meeting-tiles--active" : ""}${viewMode === "speaker" ? " pp-meeting-tiles--speaker" : ""}`}>
             <figure className="pp-video-tile pp-video-local">
               <video ref={localVideoRef} autoPlay muted playsInline aria-label="Your camera" hidden={!localStream || !isVideoEnabled} />
-              {(!localStream || !isVideoEnabled) && <div className="pp-video-fallback"><VideoOff size={26} aria-hidden="true" />
+              {(!localStream || !isVideoEnabled) && <div className="pp-video-fallback"><Avatar person={authUser || undefined} />
                 <span>{localStream ? "Camera off" : "Camera preview"}</span></div>}
               <figcaption><strong>{active ? `${name} (you)` : "You"}</strong>{!isAudioEnabled && <MicOff size={16} aria-label="Microphone muted" />}
                 {handRaised && <Hand size={16} aria-label="Hand raised" />}{isScreenSharing && <Monitor size={16} aria-label="Screen sharing" />}</figcaption>
             </figure>
             <figure className="pp-video-tile pp-video-peer" hidden={!active}>
               <video ref={remoteVideoRef} autoPlay playsInline aria-label="Peer video" className={!connected || !remoteVideoEnabled ? "pp-video-audio-only" : undefined} />
-              {(!connected || !remoteVideoEnabled) && <div className="pp-video-fallback"><Users size={26} aria-hidden="true" />
-                <span>{connected ? "Peer camera off" : callStatus === "interrupted" ? "Reconnecting…" : "Waiting for your peer"}</span></div>}
+              {(!connected || !remoteVideoEnabled) && <div className="pp-video-fallback">{remoteUser ? <Avatar person={remoteUser} /> : <Users size={26} aria-hidden="true" />}
+                <span>{connected ? "Peer camera off" : callStatus === "interrupted" ? "Connection interrupted" : "Waiting for your peer"}</span></div>}
               <figcaption><strong>{peerName}</strong>{remoteMuted && <MicOff size={16} aria-label="Peer microphone muted" />}
                 {remoteHandRaised && <Hand size={16} aria-label="Peer hand raised" />}</figcaption>
             </figure>
@@ -692,7 +715,7 @@ const VideoCall = () => {
             <MeetingControl icon={Hand} label={handRaised ? "Lower hand" : "Raise hand"} pressed={handRaised} onClick={toggleHandRaise} />
             <MeetingControl icon={viewMode === "grid" ? Grid3x3 : User} label={viewMode === "grid" ? "Speaker view" : "Grid view"} onClick={() => setViewMode(viewMode === "grid" ? "speaker" : "grid")} />
             {document.fullscreenEnabled && <MeetingControl icon={isFullscreen ? Minimize2 : Maximize2} label={isFullscreen ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen} />}
-            <MeetingControl icon={PhoneOff} label="Leave call" danger onClick={() => endCall()} />
+            <MeetingControl icon={PhoneOff} label="Leave call" danger onClick={() => endCall("You left the meeting.")} />
           </div>}
         </div>
         {active && (showChat || showParticipants) && <aside className="pp-meeting-panel">
@@ -711,22 +734,22 @@ const VideoCall = () => {
             </form>
           </> : null}
           {showParticipants && <ul className="pp-work-list" aria-label="Participants">
-            <li><strong>{name} (you)</strong><p className="pp-muted">{isAudioEnabled ? "Mic on" : "Muted"} · {isVideoEnabled ? "Camera on" : "Camera off"}{handRaised ? " · Hand raised" : ""}</p></li>
-            {remoteUser && <li><strong>{peerName}</strong><p className="pp-muted">{remoteMuted ? "Muted" : "Mic on"} · {remoteVideoEnabled ? "Camera on" : "Camera off"}{remoteHandRaised ? " · Hand raised" : ""}</p></li>}
+            <li><div className="pp-row"><Avatar person={authUser || undefined} /><div><strong>{name} (you)</strong><p className="pp-muted">{isAudioEnabled ? "Mic on" : "Muted"} · {isVideoEnabled ? "Camera on" : "Camera off"}{handRaised ? " · Hand raised" : ""}</p></div></div></li>
+            {remoteUser && <li><div className="pp-row"><Avatar person={remoteUser} /><div><strong>{peerName}</strong><p className="pp-muted">{remoteMuted ? "Muted" : "Mic on"} · {remoteVideoEnabled ? "Camera on" : "Camera off"}{remoteHandRaised ? " · Hand raised" : ""}</p></div></div></li>}
           </ul>}
         </aside>}
       </div>
       {!active && <div className="pp-meeting-intro">
-        <div><strong>Check your devices</strong><p className="pp-muted">Allow camera and microphone access to preview and turn either device off before joining.</p></div>
-        <Button onClick={async () => {
+        <div><span className="pp-feature-icon"><ShieldCheck size={19} aria-hidden="true" /></span><h3>Check your devices</h3><p className="pp-muted">Allow camera and microphone access to preview and turn either device off before joining.</p></div>
+        <button ref={deviceButton} type="button" className="pp-button pp-button--primary" onClick={async () => {
           setRequestingMedia(true);
           try { await startWebcam(); } finally { setRequestingMedia(false); }
         }} disabled={requestingMedia || showJoinModal}>
           {requestingMedia ? <LoadingLabel>Requesting devices…</LoadingLabel> : <><Video size={17} aria-hidden="true" /> Join or Start Meeting</>}
-        </Button>
+        </button>
       </div>}
     </div>
-    <Dialog open={showJoinModal} title="Join or start a call" onDismiss={() => endCall()} busy={starting}>
+    <Dialog open={showJoinModal} title="Join or start a call" icon={Video} className="pp-meeting-preflight" onDismiss={() => endCall()} busy={starting}>
       <form className="pp-stack" onSubmit={(event) => { event.preventDefault(); answerCall(); }}>
         <div className="pp-video-tile pp-video-preview">
           <video ref={previewRef} autoPlay muted playsInline aria-label="Device preview" hidden={!isVideoEnabled} />

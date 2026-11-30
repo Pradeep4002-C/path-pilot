@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowUp, Bookmark, Heart, MessageSquare, Plus } from "lucide-react";
+import { ArrowUp, Bookmark, Heart, MessageSquare, MessagesSquare, Plus } from "lucide-react";
 import { Button, Feedback, TextField } from "../public-site/Primitives.jsx";
 import { Badge, ConfirmDialog, Dialog, EmptyState, LoadingState, Page, PageHeading, Panel, SelectField, TextArea } from "../workspace/WorkspaceUi.jsx";
 import useCommunityStore from "../store/useCommunityStore.js";
 import { axiosInstance, requestError } from "../lib/axios.js";
 import { usePreparationStore } from "../store/usePreparationStore.js";
 import { useAuthStore } from "../store/useAuthStore.js";
+import Avatar from "../components/Avatar.jsx";
 
 const categories = ["General", "Career", "Education", "Technology", "Other"];
 const empty = { title: "", content: "", category: "General" };
@@ -14,7 +15,9 @@ const memberId = (user) => user?._id ?? user;
 const date = (value) => value && new Date(value).toLocaleDateString();
 
 export default function CommunityPage() {
-  const userId = useAuthStore((state) => state.authUser?._id);
+  const viewer = useAuthStore((state) => state.authUser);
+  const userId = viewer?._id;
+  const currentAuthor = (person) => person && memberId(person) === userId ? viewer : person;
   const { posts, loading, saving, error, fetchPosts, createPost, updatePost, deletePost, toggleLike, addComment } = useCommunityStore();
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
@@ -33,6 +36,11 @@ export default function CommunityPage() {
   const [action, setAction] = useState(null);
 
   useEffect(() => { void fetchPosts(); void loadBookmarks(true); }, [fetchPosts, loadBookmarks]);
+  useEffect(() => {
+    const refresh = () => { void fetchPosts(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [fetchPosts]);
   async function saveBookmark(id, bookmarked) {
     if (bookmarkPending || saved.pending || !saved.data) return;
     setBookmarkPending(id); setBookmarkError("");
@@ -81,18 +89,30 @@ export default function CommunityPage() {
     setEditor(null);
   }
 
-  return <Page>
-    <PageHeading label="Peer learning" title="Community"
+  return <Page className="pp-community-page">
+    <PageHeading className="pp-feature-heading pp-tone-violet" icon={MessagesSquare} label="Peer learning" title="Community"
       actions={<Button onClick={() => open()} disabled={loading || saving}><Plus size={18} aria-hidden="true" /> New discussion</Button>}>
       Compare preparation strategies, ask a question and share what you learned.
     </PageHeading>
     {!editor && !deleting && error && !action?.startsWith("comment:") && <div className="pp-toolbar">
       <Feedback>{error}</Feedback><Button variant="secondary" onClick={() => { setAction(null); fetchPosts(); }} disabled={saving}>Reload discussions</Button>
     </div>}
-    <Feedback tone="notice">{notice}</Feedback>
+    <Feedback tone="success">{notice}</Feedback>
     {(saved.error || bookmarkError) && <div className="pp-row"><Feedback>{saved.error || bookmarkError}</Feedback><Button variant="secondary" onClick={() => { setBookmarkError(""); void loadBookmarks(true); }}>Reload bookmarks</Button></div>}
     {!loading && (!error || posts.length > 0) && <dl className="pp-work-metrics" aria-label="Community activity">{stats.map(([label, value]) => <div className="pp-metric" key={label}><dt>{label}</dt><dd><strong>{value}</strong></dd></div>)}</dl>}
-    <div className="pp-work-grid">
+    <div className="pp-work-grid pp-community-layout">
+      <Panel title="Browse discussions" className="pp-community-filters">
+        <div className="pp-sample-choices" role="group" aria-label="Discussion categories">
+          {["", ...categories].map((name) => <button key={name} type="button" aria-pressed={!savedOnly && category === name}
+            onClick={() => { setSavedOnly(false); setCategory(name); }}>
+            {name || "All discussions"} <span>{name ? posts.filter((post) => post.category === name).length : posts.length}</span>
+          </button>)}
+          <button type="button" aria-pressed={savedOnly} onClick={() => { setCategory(""); setSavedOnly(!savedOnly); }}>
+            Bookmarks <span>{bookmarks.length}</span>
+          </button>
+        </div>
+        <p className="pp-hint pp-bookmark-hint">Bookmarks are saved to your account.</p>
+      </Panel>
       <div className="pp-stack pp-community-feed">
         <Panel className="pp-toolbar pp-feed-filter">
           <TextField id="discussion-search" label="Search discussions" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -105,10 +125,10 @@ export default function CommunityPage() {
           const liked = post.likes.some((like) => memberId(like) === userId);
           const bookmarked = bookmarks.includes(id);
           const isOwner = memberId(post.userId) === userId;
-          return <article className="pp-work-panel pp-feed-card" key={id}>
+          return <article className="pp-work-panel pp-feed-card" data-topic={post.category} key={id}>
             <header className="pp-feed-header">
-              <span className="pp-work-avatar" aria-hidden="true">{author(post.userId).slice(0, 1).toUpperCase()}</span>
-              <div><strong>{author(post.userId)}</strong><small>{date(post.createdAt)}</small></div>
+              <Avatar person={currentAuthor(post.userId) || undefined} />
+              <div><strong>{author(post.userId)}</strong><small><time dateTime={post.createdAt}>{date(post.createdAt)}</time></small></div>
               <Badge tone="accent">{post.category}</Badge>
             </header>
             <h3>{post.title}</h3><p>{post.content}</p>
@@ -126,10 +146,12 @@ export default function CommunityPage() {
               {isOwner && <><Button variant="quiet" disabled={saving} onClick={() => open(post)}>Edit post</Button>
                 <Button variant="quiet" disabled={saving} onClick={() => { setNotice(""); setAction(null); setDeleting(post); }}>Delete post</Button></>}
             </div>
-            <div id={`comments-${id}`} hidden={!expanded[id]}>
+            <div className="pp-discussion-thread" id={`comments-${id}`} hidden={!expanded[id]}>
               {expanded[id] && <div className="pp-stack">
                 {post.comments.length > 0 && <ul aria-label="Comments">{post.comments.map((comment) => <li className="pp-comment" key={comment._id}>
-                  <strong>{author(comment.userId)}</strong><small>{date(comment.createdAt)}</small><p>{comment.content}</p>
+                  <div className="pp-row"><Avatar person={currentAuthor(comment.userId) || undefined} size="small" />
+                    <div><strong>{author(comment.userId)}</strong><small>{date(comment.createdAt)}</small></div></div>
+                  <p>{comment.content}</p>
                 </li>)}</ul>}
                 <form className="pp-comment-form" onSubmit={async (event) => {
                   event.preventDefault();
@@ -154,21 +176,9 @@ export default function CommunityPage() {
           action={savedOnly ? <Button variant="secondary" onClick={() => { setSavedOnly(false); setSearch(""); }}>Back to discussions</Button> : posts.length ? <Button variant="secondary" onClick={() => { setSearch(""); setCategory(""); setSavedOnly(false); }}>Clear filters</Button> :
             <Button onClick={() => open()}>New discussion</Button>}>{savedOnly ? "Bookmark a discussion to find it here again." : posts.length ? "Try another search or category." : "Ask a question or share a preparation tip with the community."}</EmptyState>}
       </div>
-      <Panel title="Browse discussions" className="pp-community-filters">
-        <div className="pp-sample-choices" role="group" aria-label="Discussion categories">
-          {["", ...categories].map((name) => <button key={name} type="button" aria-pressed={!savedOnly && category === name}
-            onClick={() => { setSavedOnly(false); setCategory(name); }}>
-            {name || "All discussions"} <span>{name ? posts.filter((post) => post.category === name).length : posts.length}</span>
-          </button>)}
-          <button type="button" aria-pressed={savedOnly} onClick={() => { setCategory(""); setSavedOnly(!savedOnly); }}>
-            Bookmarks <span>{bookmarks.length}</span>
-          </button>
-        </div>
-        <p className="pp-hint pp-bookmark-hint">Bookmarks are saved to your account.</p>
-      </Panel>
     </div>
     {visible.length > 0 && <Button className="pp-feed-top" variant="quiet" onClick={() => { document.getElementById("main-content")?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }}><ArrowUp size={16} aria-hidden="true" /> Back to top</Button>}
-    <Dialog open={Boolean(editor)} title={editor?.id ? "Edit discussion" : "New discussion"} onDismiss={() => setEditor(null)} busy={saving}>
+    <Dialog open={Boolean(editor)} title={editor?.id ? "Edit discussion" : "New discussion"} icon={MessageSquare} className="pp-discussion-dialog" initialFocus="#discussion-title" onDismiss={() => setEditor(null)} busy={saving}>
       <form onSubmit={submit} className="pp-stack">
         <TextField id="discussion-title" label="Title" minLength={3} maxLength={200} required value={draft.title} disabled={saving}
           onChange={(event) => patch("title", event.target.value)} />

@@ -1,4 +1,4 @@
-const localBackend = `${window.location.protocol}//${window.location.hostname}:5000`;
+const localBackend = `${window.location.protocol}//${window.location.hostname}:5031`;
 
 export const API_URL = import.meta.env.VITE_API_URL || `${localBackend}/api`;
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || new URL(API_URL, window.location.origin).origin;

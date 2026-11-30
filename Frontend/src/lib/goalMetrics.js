@@ -3,13 +3,20 @@ export function progressPercent(progress) {
   return Math.max(0, Math.min(100, (progress.current / progress.target) * 100));
 }
 
+export function isNewGoalCompletion(previous, saved) {
+  return Boolean(previous && saved && previous._id === saved._id && !previous.completed && previous.status !== "Completed" &&
+    saved.status === "Completed" && saved.completed === true && saved.completedAt &&
+    saved.progress?.current === saved.progress?.target && progressPercent(saved.progress) === 100);
+}
+
 export function goalCounts(goals) {
-  const active = goals.filter((goal) => goal.status !== "Archived");
-  const completedGoals = active.filter((goal) => goal.completed && goal.status === "Completed").length;
+  const tracked = goals.filter((goal) => goal.status !== "Archived");
+  const completedGoals = tracked.filter((goal) => goal.completed && goal.status === "Completed").length;
   return {
-    totalGoals: active.length,
+    activeGoals: tracked.filter((goal) => goal.status === "Not Started" || goal.status === "In Progress").length,
+    totalGoals: tracked.length,
     completedGoals,
-    completionRate: active.length ? (completedGoals / active.length) * 100 : 0,
+    completionRate: tracked.length ? (completedGoals / tracked.length) * 100 : 0,
   };
 }
 

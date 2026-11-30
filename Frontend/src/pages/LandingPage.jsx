@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, ClipboardList, FileText, MessageSquare, Target, Video } from "lucide-react";
+import { ArrowRight, Check, ClipboardList, FileText, MessageSquare, Target, Video } from "lucide-react";
 import { ButtonLink, Container, SectionHeading } from "../public-site/Primitives.jsx";
 import ProductIllustration from "../public-site/ProductIllustration.jsx";
 import { useAuthStore } from "../store/useAuthStore.js";
@@ -51,7 +51,7 @@ function Showcase() {
         <div className="pp-showcase-menu" role="tablist" aria-orientation="vertical" aria-label="Workspace examples">
           {capabilities.map(({ id, title, Icon, text }, index) => <button
             key={id} type="button" id={`tab-${id}`} role="tab" aria-controls="showcase-panel"
-            aria-selected={selected === index} tabIndex={selected === index ? 0 : -1}
+            aria-selected={selected === index} tabIndex={selected === index ? 0 : -1} data-feature={id}
             ref={(node) => { tabRefs.current[index] = node; }}
             onClick={() => setSelected(index)} onKeyDown={(event) => navigateTabs(event, index)}
           >
@@ -60,7 +60,7 @@ function Showcase() {
           </button>)}
         </div>
         <div className="pp-showcase-panel" role="tabpanel" id="showcase-panel" aria-labelledby={`tab-${feature.id}`} tabIndex={0}>
-          <ProductIllustration example={feature.id} />
+          <ProductIllustration key={feature.id} example={feature.id} />
         </div>
       </div>
     </Container>
@@ -80,27 +80,32 @@ export default function LandingPage() {
           <h1>Your future starts<br className="pp-hero-break" /> with a <em>plan.</em></h1>
           <p className="pp-hero-description">A focused workspace to set your goals, build your resume and practice with peers before your next opportunity.</p>
           <div className="pp-hero-actions">
-            <ButtonLink to={start}>{startLabel}</ButtonLink>
+            <ButtonLink to={start} className="pp-gradient-action">{startLabel}<ArrowRight size={17} aria-hidden="true" /></ButtonLink>
             <ButtonLink to="/#showcase" variant="secondary">Explore the workspace</ButtonLink>
           </div>
         </div>
         <div className="pp-hero-art">
+          <div className="pp-hero-waypoints" aria-hidden="true">
+            <span><Target size={21} /></span>
+            <span><FileText size={21} /></span>
+            <span><Video size={21} /></span>
+          </div>
           <ProductIllustration hero />
         </div>
       </Container>
     </section>
 
     <section className="pp-section pp-capabilities" id="capabilities" aria-labelledby="capabilities-heading">
-      <Container>
+      <Container className="pp-capabilities-layout">
         <SectionHeading id="capabilities-heading" label="Core tools" title="Tools for each part of preparation.">
           Organize the work, then build confidence one step at a time.
         </SectionHeading>
         <div className="pp-capability-grid">
-          {capabilities.map(({ id, title, Icon, text, demo, workspace, action }) => <article className="pp-card" key={id}>
+          {capabilities.map(({ id, title, Icon, text, demo, workspace, action }) => <article className="pp-card" key={id} data-feature={id}>
             <span className="pp-feature-icon"><Icon size={20} aria-hidden="true" /></span>
             <h3>{title}</h3>
             <p>{text}</p>
-            <ButtonLink to={authUser ? workspace : demo} variant="quiet" className="pp-card-link">{action}</ButtonLink>
+            <ButtonLink to={authUser ? workspace : demo} variant="quiet" className="pp-card-link">{action}<ArrowRight size={15} aria-hidden="true" /></ButtonLink>
           </article>)}
         </div>
       </Container>

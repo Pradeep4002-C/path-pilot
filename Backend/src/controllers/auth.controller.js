@@ -1,12 +1,14 @@
 import User from "../models/User.model.js";
 import bcrypt from "bcryptjs";
-import { clearSession, generateToken } from "../lib/utils.js";
+import { randomUUID } from "node:crypto";
+import { clearSession, issueSession, requestToken, revokeSession, verifySessionToken } from "../lib/authSession.js";
 import { avatarService } from "../lib/cloudinary.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { matchesExpectedAccount } from "../middlewares/auth.middleware.js";
 
 const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const account = ({ _id, fullName, email, profilePic }) => ({ _id, fullName, email, profilePic });
+const account = ({ _id, fullName, email, profilePic, createdAt }) => ({ _id, fullName, email, profilePic, createdAt });
 
 // The exact lookup uses the current unique index. The fallback keeps older mixed-case accounts accessible.
 async function findAccount(email) {
@@ -35,7 +37,7 @@ export const signup = asyncHandler(async (req, res) => {
     if (error.code === 11000) return duplicate();
     throw error;
   }
-  generateToken(user._id, res);
+  await issueSession(user._id, res);
   res.status(201).json(account(user));
 });
 
@@ -49,14 +51,20 @@ export const login = asyncHandler(async (req, res) => {
   if (!user || !await bcrypt.compare(password, user.password)) {
     return res.status(400).json({ message: "Email or password is incorrect" });
   }
-  generateToken(user._id, res);
+  await issueSession(user._id, res);
   res.status(200).json(account(user));
 });
 
-export function logout(req, res) {
+export const logout = asyncHandler(async (req, res) => {
+  const session = verifySessionToken(requestToken(req));
+  if (session && !matchesExpectedAccount(req, res, session.userId)) return;
+  if (session) {
+    await revokeSession(session);
+    req.app.get("disconnectSession")?.(session.sid, session.userId);
+  }
   clearSession(res);
   res.status(200).json({ message: "Logged out successfully" });
-}
+});
 
 const maxAvatarBytes = 2 * 1024 * 1024;
 
@@ -74,24 +82,55 @@ function isAvatar(value) {
 }
 
 export const updateProfile = asyncHandler(async (req, res) => {
-  const { profilePic } = req.body ?? {};
+  const { profilePic, accountId } = req.body ?? {};
+  if (accountId !== undefined && accountId !== req.user.id) {
+    return res.status(409).json({ message: "The signed-in account changed. Choose the photo again." });
+  }
   if (!isAvatar(profilePic)) {
     return res.status(400).json({ message: "Choose a PNG, JPEG or WebP image up to 2 MB" });
   }
   const provider = avatarService();
   if (!provider) return res.status(503).json({ message: "Profile uploads are unavailable" });
 
+  const publicId = `pathpilot-avatars/${req.user.id}/${randomUUID()}`;
   let upload;
   try {
-    upload = await provider.uploader.upload(profilePic, { resource_type: "image", timeout: 15000 });
+    upload = await provider.uploader.upload(profilePic, {
+      resource_type: "image", public_id: publicId, overwrite: false, timeout: 15000,
+      asset_folder: process.env.CLOUDINARY_AVATAR_ASSET_FOLDER?.trim() || undefined,
+    });
   } catch {
     return res.status(502).json({ message: "The profile photo could not be uploaded. Try again." });
   }
-  const updatedUser = await User.findByIdAndUpdate(
-    req.user._id, { profilePic: upload.secure_url }, { new: true }
-  ).select("-password");
-  if (!updatedUser) return res.status(404).json({ message: "Account not found" });
-  res.status(200).json(updatedUser);
+  const discardUnpublished = async () => {
+    if (upload?.public_id !== publicId || upload.existing) return;
+    try {
+      await provider.uploader.destroy(publicId, { resource_type: "image", invalidate: true, timeout: 4000 });
+    } catch {
+      console.warn("Could not remove an unpublished PathPilot avatar");
+    }
+  };
+  const url = typeof upload?.secure_url === "string" && URL.parse(upload.secure_url);
+  const path = url ? url.pathname.split("/") : [];
+  if (!url || url.origin !== "https://res.cloudinary.com" || url.username || url.password ||
+      path[1] !== process.env.CLOUDINARY_CLOUD_NAME || path[2] !== "image" || path[3] !== "upload" || !/^v\d+$/.test(path[4]) ||
+      upload.public_id !== publicId || upload.existing ||
+      path.slice(5).join("/").replace(/\.[a-z0-9]+$/i, "") !== publicId) {
+    await discardUnpublished();
+    return res.status(502).json({ message: "The profile photo could not be uploaded. Try again." });
+  }
+  // A failed compare-and-set proves the newly allocated URL was never published.
+  const updatedUser = await User.findOneAndUpdate(
+    { _id: req.user._id, profilePic: req.user.profilePic || { $in: ["", null] } },
+    { profilePic: url.href }, { new: true }
+  ).select("_id fullName email profilePic createdAt");
+  if (!updatedUser) {
+    await discardUnpublished();
+    if (!await User.exists({ _id: req.user._id })) return res.status(404).json({ message: "Account not found" });
+    return res.status(409).json({ message: "Your photo changed in another session. Review the current photo and retry." });
+  }
+  req.app.get("publishAvatar")?.(updatedUser);
+  res.status(200).json(account(updatedUser));
 });
 
-export const checkAuth = (req, res) => res.status(200).json(req.user);
+export const checkAuth = (req, res) => res.status(200).json(account(req.user));
