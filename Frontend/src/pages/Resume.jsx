@@ -25,6 +25,7 @@ const skillExamples = ["JavaScript", "Python", "React", "Node.js", "TypeScript",
 
 export default function Resume() {
   const userId = useAuthStore((state) => state.authUser?._id);
+  const youth = useAuthStore((state) => state.authUser?.eligibility?.ageBand === "teen");
   const [{ draft, unavailable }] = useState(() => {
     try { return { draft: readResumeDraft(localStorage, userId) }; }
     catch { return { unavailable: true }; }
@@ -120,7 +121,7 @@ export default function Resume() {
 
   const missing = printed ? [
     !data.personalInfo.name.trim() && "name",
-    ![data.personalInfo.email, data.personalInfo.phone].some((value) => value.trim()) && "email or phone",
+    !youth && ![data.personalInfo.email, data.personalInfo.phone].some((value) => value.trim()) && "email or phone",
     ![data.summary, ...data.skills, ...sections.flatMap(([section]) => data[section].flatMap(Object.values))].some((value) => value.trim()) && "at least one resume section",
   ].filter(Boolean) : [];
   const suggestions = step === 1 ? skillExamples.filter((skill) =>
@@ -130,6 +131,7 @@ export default function Resume() {
     <PageHeading className="pp-feature-heading pp-tone-violet" icon={FileText} label="Documents" title="Resume Studio" actions={<><Button variant="secondary" onClick={() => setMatchOpen(true)}><ScanSearch size={17} aria-hidden="true" /> Match a job</Button><Button variant="secondary" onClick={save}><Save size={17} aria-hidden="true" /> Save draft</Button></>}>
       Build your resume, review the document, and print it when you’re ready.
     </PageHeading>
+    {youth && <Feedback tone="notice">Keep private contact, school and location details out of your practice resume and selected writing text. Drafts are stored in this browser.</Feedback>}
     <Feedback tone={message?.tone}>{message?.text}</Feedback>
     {undo && <div className="resume-applied pp-row"><span role="status"><Check size={17} aria-hidden="true" /> Suggestion applied.</span><Button variant="quiet" onClick={() => { setAssistedValue(undo, undo.original); setUndo(null); }}>Restore original</Button></div>}
     <nav className="resume-steps" aria-label="Resume editor steps">
@@ -160,7 +162,7 @@ export default function Resume() {
         </>}
         {step === 1 && <>
           <Panel title="Contact details"><div className="pp-form-grid">
-            {contactFields.map(([field, label, type, autoComplete]) => <TextField key={field} id={`resume-${field}`} label={label} type={type}
+            {contactFields.filter(([field]) => !youth || field === "name" || data.personalInfo[field]).map(([field, label, type, autoComplete]) => <TextField key={field} id={`resume-${field}`} label={label} type={type}
               autoComplete={autoComplete} value={data.personalInfo[field]} onChange={(event) => {
                 const value = event.target.value;
                 setData((previous) => ({ ...previous, personalInfo: { ...previous.personalInfo, [field]: value } }));

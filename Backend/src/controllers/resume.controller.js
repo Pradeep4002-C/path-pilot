@@ -72,6 +72,7 @@ export const summarizeResume = asyncHandler(async (req, res) => {
 });
 
 export const saveResume = asyncHandler(async (req, res) => {
+  if (req.user.ageBand === "teen") throw new ApiError(403, "Save your practice resume in this browser instead.");
   const { resumeText, summarizedText, font, theme, type } = req.body ?? {};
   if (typeof resumeText !== "string" || !resumeText.trim() || resumeText.length > 12000 ||
       [summarizedText, font, theme, type].some((value) => value !== undefined && (typeof value !== "string" || value.length > 12000))) {

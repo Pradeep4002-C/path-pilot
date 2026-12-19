@@ -1,4 +1,5 @@
 import { getAllowedOrigins } from "../lib/config.js";
+import { isEligibleAdult } from "../lib/accountEligibility.js";
 
 export const groqModel = "openai/gpt-oss-120b";
 export const hostedInputLimit = 1800;
@@ -12,7 +13,7 @@ export function groqConfigured() {
 export function canUseGroq(req) {
   const origin = req.get("origin");
   const user = req.user;
-  if (!groqConfigured() || !user?._id) return false;
+  if (!groqConfigured() || !user?._id || !isEligibleAdult(user)) return false;
   const approved = user.hostedWritingAccess === undefined
     ? (process.env.GROQ_APPROVED_ACCOUNT_IDS || "").split(",").some(id => id.trim() === String(user._id))
     : user.hostedWritingAccess === "approved";

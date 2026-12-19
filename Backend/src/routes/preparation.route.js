@@ -1,12 +1,15 @@
 import { Router } from "express";
 import mongoose from "mongoose";
-import { protectRoute } from "../middlewares/auth.middleware.js";
+import { protectRoute, requireCollaboration } from "../middlewares/auth.middleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import Application, { applicationStages, workModes } from "../models/application.model.js";
 import InterviewProgress from "../models/interviewProgress.model.js";
 import Bookmark from "../models/bookmark.model.js";
 import CommunityPost from "../models/community.model.js";
+import User from "../models/User.model.js";
+import { adultAccountFilter } from "../lib/accountEligibility.js";
+import { visibleDiscussion } from "../controllers/community.controller.js";
 import { catalog, catalogVersion, questionIds } from "../data/interviewQuestions.js";
 
 export const applicationRoutes = Router();
@@ -163,13 +166,17 @@ interviewRoutes.put("/progress/:id", asyncHandler(async (req, res) => {
   res.json({ questionId: row.questionId, practiced: row.practiced, revision: row.revision, notes: row.notes, updatedAt: row.updatedAt });
 }));
 
-bookmarkRoutes.use(protectRoute);
+bookmarkRoutes.use(protectRoute, requireCollaboration);
 bookmarkRoutes.get("/", asyncHandler(async (req, res) => {
   const page = queryPage(req.query);
   const rows = await Bookmark.aggregate([
     { $match: { userId: req.user._id } },
     { $sort: { createdAt: -1, _id: -1 } },
-    { $lookup: { from: CommunityPost.collection.name, localField: "postId", foreignField: "_id", pipeline: [{ $project: { _id: 1 } }], as: "visible" } },
+    { $lookup: { from: CommunityPost.collection.name, localField: "postId", foreignField: "_id", pipeline: [
+      { $match: { moderationHiddenAt: null } },
+      { $lookup: { from: User.collection.name, localField: "userId", foreignField: "_id", pipeline: [{ $match: adultAccountFilter() }, { $project: { _id: 1 } }], as: "author" } },
+      { $match: { "author.0": { $exists: true } } }, { $project: { _id: 1 } },
+    ], as: "visible" } },
     { $match: { "visible.0": { $exists: true } } },
     { $skip: (page - 1) * pageSize },
     { $limit: pageSize + 1 },
@@ -179,7 +186,7 @@ bookmarkRoutes.get("/", asyncHandler(async (req, res) => {
 }));
 bookmarkRoutes.put("/:id", asyncHandler(async (req, res) => {
   const postId = objectId(req.params.id);
-  if (!await CommunityPost.exists({ _id: postId })) throw new ApiError(404, "Post not found");
+  if (!await visibleDiscussion(postId)) throw new ApiError(404, "Post not found");
   await upsert(Bookmark, { userId: req.user._id, postId }, { $setOnInsert: { createdAt: new Date() } });
   res.json({ saved: true });
 }));

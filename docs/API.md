@@ -8,22 +8,25 @@ Registration and login persist an `AuthSession` in MongoDB before issuing an HS2
 
 Protected requests check the signature and claims, the owner and current expiry of the unrevoked session, and the account. Invalid sessions return 401. Unavailable session storage denies access. Logout writes the revocation before clearing the cookie and leaves other sessions active. Repeated logout is safe. A storage failure returns 503 and leaves the cookie available for retry. An expected-account mismatch returns 409 without revoking the current account's session.
 
-MongoDB's unique `_id` index serves session lookups. A TTL index on `expiresAt` removes expired records, including revoked ones. The API enforces expiry even while an expired document remains in MongoDB. Tokens issued before session identifiers were added require one fresh sign-in. Existing accounts and content need no data migration.
+MongoDB's unique `_id` index serves session lookups. A TTL index on `expiresAt` removes expired records, including revoked ones. The API enforces expiry even while an expired document remains in MongoDB. Tokens issued before session identifiers were added require one fresh sign-in. Existing accounts and content need no data migration. Accounts created before eligibility support retain their records and can sign in to complete eligibility; private features remain blocked until accepted.
 
 | Method | Route | Access and purpose |
 | --- | --- | --- |
 | GET | `/health` | Public database readiness, 200 ready or 503 unavailable. |
-| POST | `/api/auth/signup` | Public and rate-limited. Validates name, email, and password, creates account and establishes a session before issuing the cookie. |
+| POST | `/api/auth/signup` | Public and rate-limited. Requires the adult or guardian-consented teen age band, true policy acceptance and the current policy version in addition to name, email and password. Teen enrollment is closed for the initial launch. |
 | POST | `/api/auth/login` | Public and rate-limited. Validates credentials and establishes a new session before issuing the cookie. |
 | POST | `/api/auth/logout` | Revokes the current session in MongoDB and clears the cookie. |
-| GET | `/api/auth/check` | Current authenticated account profile. |
-| PUT | `/api/auth/update-profile` | Own avatar, rate-limited. Receives a validated PNG, JPEG, or WebP data URL and an optional expected `accountId`. Returns the current account. Concurrent replacements or stale account identifiers return 409. |
+| GET | `/api/auth/check` | Current authenticated account profile and server-calculated eligibility. |
+| GET | `/api/auth/eligibility` | Current policy version and youth-registration availability. |
+| POST | `/api/auth/eligibility` | Signs an existing account's eligibility declaration; requires an authenticated session. |
+| POST | `/api/auth/guardian-invitation/check` | Validates an operator-issued invitation when youth enrollment is enabled. |
+| PUT | `/api/auth/update-profile` | Eligible adult avatar, rate-limited. Receives a validated PNG, JPEG, or WebP data URL and an optional expected `accountId`. Returns the current account. Concurrent replacements or stale account identifiers return 409. |
 | GET | `/api/goal/fetchgoals` | Own goals. |
 | POST | `/api/goal/goals` | Creates a goal owned by the active account. |
 | PUT | `/api/goal/updategoals/:id` | Updates own goal fields and authorized state changes. |
 | PATCH | `/api/goal/goals/:id/progress` | Updates own recorded progress and derives completion state. |
 | DELETE | `/api/goal/deletegoals/:id` | Deletes an owned goal. |
-| GET | `/api/community/fetch` | Shared discussion feed for signed-in accounts. Post and comment authors contain only `_id`, `fullName`, and a Cloudinary image URL or empty `profilePic`. A deleted author is `null`. Discussion writes use the same projection. |
+| GET | `/api/community/fetch` | Shared discussion feed for eligible adult accounts when enabled. Post and comment authors contain only `_id`, `fullName`, and a Cloudinary image URL or empty `profilePic`. Posts and comments from deleted or unconfirmed accounts are hidden, as are moderated discussions. Discussion writes use the same projection. |
 | POST | `/api/community/create` | Publishes a discussion under the active account. |
 | PUT | `/api/community/update/:id` | Owner-only discussion editing. |
 | DELETE | `/api/community/delete/:id` | Owner-only discussion deletion. |
@@ -31,7 +34,7 @@ MongoDB's unique `_id` index serves session lookups. A TTL index on `expiresAt` 
 | POST | `/api/community/add/:id/comments` | Adds a bounded comment as the active account. |
 | GET | `/api/resume/assistant` | Authenticated. Returns `{ provider: "hosted", maxInput: 1800 }` for an eligible private preview session or `{ provider: "local", tasks: [] }`. |
 | POST | `/api/resume/summarize` | Authenticated. Returns `{ summary }`. Local accepts `text`, optional `task` and `role` up to 12,000 text characters. Hosted accepts `provider: "hosted"`, `text`, `task`, and Booleans `consent: true` and `adultConfirmed: true`. Hosted accepts up to 1,800 characters and 16 short statements. Tasks are `summary`, `summary-refine`, `experience`, and `project`. |
-| POST | `/api/resume/save` | Creates a legacy owned server record. The active Resume Studio draft remains browser-local. |
+| POST | `/api/resume/save` | Creates a legacy adult-only owned server record. The active Resume Studio draft remains browser-local. |
 | GET | `/api/applications` | Owned paginated rows. Supports `page`, `stage`, `search`, and `sort`. |
 | GET | `/api/applications/summary` | Owned stage and total counts. |
 | GET | `/api/applications/deadlines` | Owned upcoming and overdue date projections and counts. Requires `today=YYYY-MM-DD`. |

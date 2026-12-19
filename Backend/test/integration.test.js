@@ -19,6 +19,10 @@ import { initSocket } from "../src/lib/socket.js";
 import { groqModel } from "../src/utils/groqAccess.js";
 import User from "../src/models/User.model.js";
 import AuthSession from "../src/models/AuthSession.model.js";
+import GuardianConsent from "../src/models/GuardianConsent.model.js";
+import CommunityPost from "../src/models/community.model.js";
+import { policyVersion } from "../src/lib/accountEligibility.js";
+import { hideDiscussion, issueGuardianInvitation, revokeGuardianConsent, transitionToAdult, suspendAccount } from "../src/lib/operatorAccess.js";
 
 const requireFrontend = createRequire(new URL("../../Frontend/package.json", import.meta.url));
 const { io: connectSocket } = requireFrontend("socket.io-client");
@@ -117,6 +121,7 @@ const credentials = (name) => ({
   email: `${name}@example.invalid`,
   fullName: `Synthetic ${name}`,
   password: "pathpilot-regression-password",
+  ageBand: "adult", acceptedPolicies: true, policyVersion,
 });
 
 const hostedOrigin = "http://127.0.0.1:5176";
@@ -141,7 +146,7 @@ before(async () => {
   directory = await mkdtemp(join(root, "pathpilot-test-"));
   const port = await freePort();
   Object.assign(process.env, {
-    NODE_ENV: "test", JWT_SECRET: randomBytes(32).toString("hex"),
+    NODE_ENV: "test", YOUTH_ACCOUNTS_ENABLED: "false", ADULT_COLLABORATION_ENABLED: "true", ADULT_AVATARS_ENABLED: "true", JWT_SECRET: randomBytes(32).toString("hex"),
     MONGODB_URI: `mongodb://${host}:${port}/pathpilot_test`,
     CLOUDINARY_CLOUD_NAME: "test", CLOUDINARY_API_KEY: "test", CLOUDINARY_API_SECRET: "test",
     GROQ_API_KEY: "",
@@ -237,7 +242,91 @@ describe("PathPilot loopback regression", () => {
     assert.equal(attempts.filter((response) => response.headers.get("set-cookie")).length, 1);
     // Known bcrypt hash for the fixture password "test". The account stands in for a pre-existing user.
     await User.create({ email: "Legacy@Example.Invalid", fullName: "Legacy", password: legacyHash });
-    await request("POST", "/api/auth/login", 200, { body: { email: "legacy@example.invalid", password: "test" } });
+    const legacy = await request("POST", "/api/auth/login", 200, { body: { email: "legacy@example.invalid", password: "test" } });
+    assert.equal(legacy.data.eligibility.workspace, false);
+    await request("GET", "/api/goal/fetchgoals", 403, legacy);
+    const accepted = await request("POST", "/api/auth/eligibility", 200, { ...legacy, body: { ageBand: "adult", acceptedPolicies: true, policyVersion } });
+    assert.equal(accepted.data.eligibility.workspace, true);
+    assert.equal(accepted.data.fullName, "Legacy");
+    await request("GET", "/api/goal/fetchgoals", 200, legacy);
+  });
+
+  test("age eligibility, guardian enrollment, adult-only features and withdrawal", { timeout: 20000 }, async () => {
+    const proxyKey = randomBytes(32).toString("base64url");
+    const eligibilityApp = createApp({ apiProxyKey: proxyKey, trustVercelClientIp: true });
+    const fixtureServer = createServer(eligibilityApp);
+    const fixtureIo = initSocket(fixtureServer, eligibilityApp);
+    fixtureServer.listen(0, host);
+    await once(fixtureServer, "listening");
+    const base = "http://" + host + ":" + fixtureServer.address().port;
+    const body = { ...credentials("guardian-teen"), ageBand: "teen" };
+    const fixtureRequest = (method, route, status, options = {}) => request(method, route, status, { ...options, base, headers: {
+      Origin: hostedOrigin, "X-PathPilot-Proxy-Key": proxyKey, "X-Vercel-Forwarded-For": "192.0.2.111", ...options.headers,
+    } });
+    try {
+      assert.equal((await fixtureRequest("GET", "/api/auth/eligibility", 200, { base })).data.youthEnrollmentOpen, false);
+      await fixtureRequest("POST", "/api/auth/signup", 403, { base, body: { ...body, ageBand: "under13" } });
+      await fixtureRequest("POST", "/api/auth/signup", 400, { base, body: { ...credentials("no-policy"), acceptedPolicies: false } });
+      await fixtureRequest("POST", "/api/auth/signup", 403, { base, body });
+      assert.equal(await User.exists({ email: body.email }), null);
+      const { accountId, invitation } = await issueGuardianInvitation(body.email, "synthetic-case", "authorised-token");
+      assert.equal(await User.exists({ _id: accountId }), null);
+      const grant = await GuardianConsent.findById(accountId).select("+invitationHash");
+      assert.notEqual(grant.invitationHash, invitation);
+      process.env.YOUTH_ACCOUNTS_ENABLED = "true";
+      await fixtureRequest("POST", "/api/auth/guardian-invitation/check", 403, { base, body: { invitation: randomBytes(32).toString("base64url") } });
+      await fixtureRequest("POST", "/api/auth/guardian-invitation/check", 200, { base, body: { invitation } });
+      await fixtureRequest("POST", "/api/auth/signup", 403, { base, body: { ...body, ageBand: "adult" } });
+      await fixtureRequest("POST", "/api/auth/signup", 403, { base, body: { ...body, email: "wrong@example.invalid", guardianInvitation: invitation } });
+      const account = await fixtureRequest("POST", "/api/auth/signup", 201, { base, body: { ...body, guardianInvitation: invitation } });
+      assert.equal(account.data._id, accountId);
+      assert.equal(account.data.eligibility.ageBand, "teen");
+      assert.equal(account.data.eligibility.workspace, true);
+      assert.equal(account.data.eligibility.collaboration, false);
+      assert.equal(account.data.eligibility.avatar, false);
+      assert.equal(account.data.invitationHash, undefined);
+      const teenager = { base, cookie: account.cookie };
+      await fixtureRequest("POST", "/api/auth/signup", 400, { base, body: { ...body, guardianInvitation: invitation } });
+      await fixtureRequest("GET", "/api/goal/fetchgoals", 200, teenager);
+      await fixtureRequest("GET", "/api/applications/summary", 200, teenager);
+      await fixtureRequest("GET", "/api/interviews/catalog", 200, teenager);
+      assert.equal((await fixtureRequest("GET", "/api/resume/assistant", 200, teenager)).data.provider, "local");
+      await fixtureRequest("GET", "/api/community/fetch", 403, teenager);
+      await fixtureRequest("GET", "/api/bookmarks", 403, teenager);
+      await fixtureRequest("POST", "/api/auth/socket-ticket", 403, teenager);
+      await fixtureRequest("PUT", "/api/auth/update-profile", 403, { ...teenager, body: { profilePic: sample } });
+      await fixtureRequest("POST", "/api/resume/save", 403, { ...teenager, body: { resumeText: "Synthetic resume" } });
+      const socket = connectSocket(base, { autoConnect: false, reconnection: false, extraHeaders: { Cookie: account.cookie } });
+      try {
+        const rejected = once(socket, "connect_error", { signal: AbortSignal.timeout(4000) });
+        socket.connect();
+        assert.equal((await rejected)[0].message, "UNAUTHORIZED");
+      } finally { socket.disconnect(); }
+      await revokeGuardianConsent(accountId);
+      await fixtureRequest("GET", "/api/auth/check", 401, teenager);
+      const withdrawn = await fixtureRequest("POST", "/api/auth/login", 200, { base, body });
+      assert.equal(withdrawn.data.eligibility.workspace, false);
+      await fixtureRequest("GET", "/api/goal/fetchgoals", 403, { base, cookie: withdrawn.cookie });
+      await fixtureRequest("POST", "/api/auth/eligibility", 403, { base, cookie: withdrawn.cookie, body: { ageBand: "adult", acceptedPolicies: true, policyVersion } });
+      await transitionToAdult(accountId, "synthetic-adult-case");
+      const transitioned = await fixtureRequest("POST", "/api/auth/login", 200, { base, body });
+      assert.equal(transitioned.data.eligibility.workspace, false);
+      const adult = await fixtureRequest("POST", "/api/auth/eligibility", 200, { base, cookie: transitioned.cookie, body: { ageBand: "adult", acceptedPolicies: true, policyVersion } });
+      assert.equal(adult.data.eligibility.collaboration, true);
+      const session = { base, cookie: transitioned.cookie };
+      const post = await fixtureRequest("POST", "/api/community/create", 201, { ...session, body: { title: "Synthetic discussion", content: "A verified adult moderation fixture", category: "General" } });
+      await hideDiscussion(post.data._id, true);
+      assert.ok(!(await fixtureRequest("GET", "/api/community/fetch", 200, session)).data.some((item) => item._id === post.data._id));
+      await fixtureRequest("PUT", "/api/bookmarks/" + post.data._id, 404, session);
+      await hideDiscussion(post.data._id, false);
+      await fixtureRequest("PUT", "/api/bookmarks/" + post.data._id, 200, session);
+      await suspendAccount(accountId, true);
+      await fixtureRequest("GET", "/api/auth/check", 401, session);
+      assert.ok(await User.exists({ _id: accountId }));
+    } finally {
+      process.env.YOUTH_ACCOUNTS_ENABLED = "false";
+      await new Promise((resolve) => fixtureIo.close(resolve));
+    }
   });
 
   // Allow two readiness windows plus the session and replay requests.
@@ -579,11 +668,11 @@ describe("PathPilot loopback regression", () => {
         assert.deepEqual(Object.keys(author).sort(), ["_id", "fullName", "profilePic"]);
         assert.equal(author.profilePic, kept);
       }
-      // Removing a synthetic author leaves historical content readable, without private account data.
+      // Historical content stays stored, but an author with no confirmed adult eligibility is not exposed.
       await User.deleteOne({ _id: person.data._id });
       const deleted = (await request("GET", "/api/community/fetch", 200, member)).data.find(({ _id }) => _id === post._id);
-      assert.equal(deleted.userId, null);
-      assert.equal(deleted.comments[0].userId, null);
+      assert.equal(deleted, undefined);
+      assert.ok(await CommunityPost.exists({ _id: post._id }));
     } finally {
       cloudinary.uploader.upload = providerUpload;
     }

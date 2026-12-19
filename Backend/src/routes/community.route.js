@@ -1,5 +1,5 @@
 import express from 'express';
-import { protectRoute } from '../middlewares/auth.middleware.js';
+import { protectRoute, requireCollaboration } from '../middlewares/auth.middleware.js';
 import {
     getPosts,
     createPost,
@@ -12,7 +12,7 @@ import {
 const router = express.Router();
 
 // Apply authentication middleware to all routes
-router.use(protectRoute);
+router.use(protectRoute, requireCollaboration);
 
 // Get all community posts
 router.get("/fetch", getPosts);
@@ -32,4 +32,4 @@ router.post("/posts/:id/like", toggleLike);
 // Add a comment to a post
 router.post("/add/:id/comments", addComment);
 
-export default router; 
+export default router;

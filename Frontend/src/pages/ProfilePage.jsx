@@ -76,14 +76,14 @@ export default function ProfilePage() {
 
   return <Page className="pp-profile-page">
     <PageHeading className="pp-feature-heading pp-tone-teal" icon={UserRound} label="Account" title="Profile" actions={<ButtonLink variant="secondary" to="/settings">Settings</ButtonLink>}>
-      View your account details and update your profile photo.
+      View your account details and available photo controls.
     </PageHeading>
     <div className="pp-work-grid pp-profile-grid">
-      <Panel title="Profile photo" className="pp-profile-portrait" description="PNG, JPEG or WebP, up to 2 MB.">
+      <Panel title="Profile photo" className="pp-profile-portrait" description={authUser.eligibility?.avatar ? "PNG, JPEG or WebP, up to 2 MB." : "Photo uploads are unavailable for this account."}>
         <div className="pp-profile-photo">
           <span className="pp-portrait-ring"><Avatar person={authUser} size="large" preview={preview || undefined}
             label={preview ? "Profile photo preview" : "Your profile photo"} /></span>
-          <input type="file" id="avatar-upload" hidden ref={input} aria-label="Upload profile photo" accept="image/png,image/jpeg,image/webp" onChange={choosePhoto} disabled={busy} />
+          {authUser.eligibility?.avatar && <><input type="file" id="avatar-upload" hidden ref={input} aria-label="Upload profile photo" accept="image/png,image/jpeg,image/webp" onChange={choosePhoto} disabled={busy} />
           <div className="pp-stack">
             <div className="pp-row" ref={photoActions}>
               <Button variant="secondary" onClick={() => input.current.click()} disabled={busy}>{reading ? <LoadingLabel>Reading photo…</LoadingLabel> :
@@ -92,12 +92,12 @@ export default function ProfilePage() {
                 <Button variant="quiet" onClick={() => { setPreview(null); setMessage(null); restorePhotoFocus(); }} disabled={busy}>Cancel photo change</Button></>}
             </div>
             <p className="pp-hint">{preview ? "This preview shows the circular center crop." : "Saved photos appear on your community posts, comments and in calls."}</p>
-          </div>
+          </div></>}
         </div>
         <Feedback tone={message?.tone}>{message?.text}</Feedback>
       </Panel>
       <Panel title="Account details"><dl className="pp-account-fields">
-        <div><dt>Full name</dt><dd>{authUser.fullName}</dd></div>
+        <div><dt>{authUser.eligibility?.ageBand === "teen" ? "Private display name" : "Full name"}</dt><dd>{authUser.fullName}</dd></div>
         <div><dt>Email address</dt><dd>{authUser.email}</dd></div>
         {validDate && <div><dt>Member since</dt><dd>{memberSince.toLocaleDateString(undefined, { dateStyle: "long" })}</dd></div>}
       </dl></Panel>

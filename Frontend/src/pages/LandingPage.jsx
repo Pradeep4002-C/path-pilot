@@ -7,8 +7,8 @@ import { useAuthStore } from "../store/useAuthStore.js";
 const capabilities = [
   { id: "goals", title: "Goal tracking", Icon: Target, text: "Set preparation goals, choose a target and make progress visible.", demo: "/goalsdemo", workspace: "/goals", action: "Explore goal tracking" },
   { id: "resume", title: "Resume builder", Icon: FileText, text: "Turn your own experience into an editable, printable resume.", demo: "/resume-demo", workspace: "/resume", action: "Explore the resume builder" },
-  { id: "community", title: "Community discussions", Icon: MessageSquare, text: "Ask questions, exchange advice and learn how others prepare.", demo: "/community", workspace: "/community", action: "Open discussions" },
-  { id: "calls", title: "Peer video calls", Icon: Video, text: "Practice with a partner using a private one-to-one meeting.", demo: "/interviews", workspace: "/videocall", action: "Explore interview practice" },
+  { id: "community", title: "Community discussions", Icon: MessageSquare, text: "Eligible adults can exchange advice and share questions when discussions are available.", demo: "/#showcase", workspace: "/community", action: "Explore community" },
+  { id: "calls", title: "Peer video calls", Icon: Video, text: "Eligible adults can practice with a partner in a one-to-one meeting when calls are available.", demo: "/interviews", workspace: "/videocall", action: "Explore interview practice" },
 ];
 
 const workflow = [
@@ -105,7 +105,7 @@ export default function LandingPage() {
             <span className="pp-feature-icon"><Icon size={20} aria-hidden="true" /></span>
             <h3>{title}</h3>
             <p>{text}</p>
-            <ButtonLink to={authUser ? workspace : demo} variant="quiet" className="pp-card-link">{action}<ArrowRight size={15} aria-hidden="true" /></ButtonLink>
+            <ButtonLink to={authUser?.eligibility?.workspace && (!["/community", "/videocall"].includes(workspace) || authUser.eligibility.collaboration) ? workspace : demo} variant="quiet" className="pp-card-link">{action}<ArrowRight size={15} aria-hidden="true" /></ButtonLink>
           </article>)}
         </div>
       </Container>

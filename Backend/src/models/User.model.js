@@ -21,6 +21,10 @@ const UserSchema = mongoose.Schema(
       default: "",
     },
     hostedWritingAccess: { type: String, enum: ["approved", "revoked"] },
+    ageBand: { type: String, enum: ["adult", "teen"] },
+    acceptedPolicyVersion: String,
+    acceptedPolicyAt: Date,
+    accessSuspendedAt: Date,
   },
   { timestamps: true }
 );

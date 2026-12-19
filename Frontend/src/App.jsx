@@ -10,11 +10,14 @@ import { readThemePreference, saveThemePreference } from "./public-site/publicTh
 import { EmptyState, LoadingState, Page } from "./workspace/WorkspaceUi.jsx";
 import "./public-site/public.css";
 import "./workspace/workspace.css";
-import { accountChangedKey, useAuthStore } from "./store/useAuthStore.js";
+import { accountChangedKey, hasSessionHint, useAuthStore } from "./store/useAuthStore.js";
 import { localPreview } from "./lib/config.js";
 import LandingPage from "./pages/LandingPage";
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const SignupPage = lazy(() => import("./pages/SignupPage.jsx"));
+const EligibilityPage = lazy(() => import("./pages/EligibilityPage.jsx"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage.jsx"));
+const TermsPage = lazy(() => import("./pages/TermsPage.jsx"));
 
 const PlacementsPage = lazy(() => import("./pages/PlacementsPage.jsx"));
 const InterviewsPage = lazy(() => import("./pages/InterviewsPage.jsx"));
@@ -33,12 +36,13 @@ const QuestionBankPage = lazy(() => import("./pages/QuestionBankPage.jsx"));
 const ReadinessPage = lazy(() => import("./pages/ReadinessPage.jsx"));
 
 const workspacePaths = new Set(["/user", "/goals", "/videocall", "/settings", "/profile", "/community", "/resume", "/placements", "/interviews", "/applications", "/interviews/questions", "/readiness"]);
+const publicPaths = new Set(["/", "/placements", "/interviews", "/goalsdemo", "/resume-demo", "/privacy", "/terms"]);
 const titles = {
   "/login": "Log in", "/signup": "Create your account", "/placements": "Placement examples",
   "/interviews": "Interview preparation", "/goalsdemo": "Goal tracker demo", "/resume-demo": "Resume builder demo",
   "/user": "Dashboard", "/goals": "Goals", "/videocall": "Video calls", "/settings": "Settings",
   "/applications": "Application tracker", "/interviews/questions": "Question bank", "/readiness": "Placement readiness",
-  "/profile": "Profile", "/community": "Community", "/resume": "Resume Studio",
+  "/profile": "Profile", "/community": "Community", "/resume": "Resume Studio", "/privacy": "Privacy", "/terms": "Terms", "/account-eligibility": "Account eligibility",
 };
 
 function RequireSession() {
@@ -47,31 +51,40 @@ function RequireSession() {
   if (isCheckingAuth) return <LoadingState>{localPreview ? "Checking your session…" : "Checking your session… The server can take about a minute to start after inactivity."}</LoadingState>;
   if (sessionError) return <Page className="pp-recovery-page"><EmptyState as="h1" icon={CircleAlert} title="Account service unavailable" action={<Button onClick={checkAuth}>Retry</Button>}>{sessionError}</EmptyState></Page>;
   const from = location.pathname + location.search + location.hash;
-  return authUser ? <Outlet /> : <Navigate to="/login" replace state={{ from }} />;
+  if (!authUser) return <Navigate to="/login" replace state={{ from }} />;
+  const path = location.pathname.toLowerCase().replace(/\/+$/, "");
+  if (path === "/account-eligibility") return <Outlet />;
+  if (!authUser.eligibility?.workspace) return <Navigate to="/account-eligibility" replace state={{ from }} />;
+  if (["/community", "/videocall"].includes(path) && !authUser.eligibility.collaboration) {
+    return <Page><EmptyState as="h1" icon={CircleAlert} title="This feature is unavailable for your account" action={<ButtonLink to="/user">Return to your workspace</ButtonLink>}>Community and calls are limited to eligible adult accounts when those features are enabled.</EmptyState></Page>;
+  }
+  return <Outlet />;
 }
 
 function GuestOnly() {
   const { authUser, isCheckingAuth } = useAuthStore();
   const { state } = useLocation();
-  if (isCheckingAuth) return <LoadingState>{localPreview ? "Checking your session…" : "Checking your session… The server can take about a minute to start after inactivity."}</LoadingState>;
+  if (isCheckingAuth && hasSessionHint()) return <LoadingState>{localPreview ? "Checking your session…" : "Checking your session… The server can take about a minute to start after inactivity."}</LoadingState>;
   const from = typeof state?.from === "string" && /^\/(?![\\/])/.test(state.from) ? state.from : "/user";
-  return authUser ? <Navigate to={from} replace /> : <Outlet />;
+  return authUser ? <Navigate to={authUser.eligibility?.workspace ? from : "/account-eligibility"} replace /> : <Outlet />;
 }
 
 export default function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const userId = useAuthStore((state) => state.authUser?._id);
+  const eligible = useAuthStore((state) => state.authUser?.eligibility?.workspace);
   const { pathname, hash } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
-  const workspace = Boolean(userId) && workspacePaths.has(path);
+  const workspace = Boolean(userId && eligible) && workspacePaths.has(path);
   const [theme, setTheme] = useState(() => readThemePreference() ?? "dark");
   const chooseTheme = (next) => { setTheme(next); saveThemePreference(next); };
   const toggleTheme = () => chooseTheme(theme === "dark" ? "light" : "dark");
 
-  useEffect(() => { checkAuth(); }, [checkAuth]);
+  const requiresSession = (workspacePaths.has(path) && !publicPaths.has(path)) || path === "/account-eligibility" || path === "/login";
+  useEffect(() => { if (requiresSession || hasSessionHint()) void checkAuth(); }, [requiresSession, checkAuth]);
   useEffect(() => {
     const refresh = () => { if (useAuthStore.getState().authUser) void checkAuth(true); };
-    const sync = (event) => { if (event.key === accountChangedKey) void checkAuth(true); };
+    const sync = (event) => { if (event.key === accountChangedKey && (hasSessionHint() || useAuthStore.getState().authUser)) void checkAuth(true); };
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", sync);
     return () => {
@@ -93,15 +106,18 @@ export default function App() {
     <Suspense fallback={<LoadingState />}>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route element={<GuestOnly />}>
-          <Route path="/signup" element={<SignupPage />} />
-          <Route path="/login" element={<LoginPage />} />
-        </Route>
         <Route path="/placements" element={<PlacementsPage />} />
         <Route path="/interviews" element={<InterviewsPage />} />
         <Route path="/goalsdemo" element={<GoalsDemo />} />
         <Route path="/resume-demo" element={<ResumeDemo />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route element={<GuestOnly />}>
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
         <Route element={<RequireSession />}>
+          <Route path="/account-eligibility" element={<EligibilityPage key={userId} />} />
           <Route path="/user" element={<UserPage />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/videocall" element={<VideoCall />} />

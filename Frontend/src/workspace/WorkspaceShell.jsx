@@ -13,10 +13,11 @@ const groups = [
 ];
 
 function Navigation({ onNavigate }) {
+  const collaboration = useAuthStore((state) => state.authUser?.eligibility?.collaboration);
   return <nav className="pp-work-nav" aria-label="Workspace navigation">
     {groups.map(({ title, links, accent }) => <div className="pp-work-nav-group" data-accent={accent} key={title}>
       <p>{title}</p>
-      {links.map(([path, name, Icon]) => <NavLink key={path} to={path} end onClick={onNavigate}><Icon size={18} aria-hidden="true" /><span>{name}</span></NavLink>)}
+      {links.filter(([path]) => collaboration || !["/community", "/videocall"].includes(path)).map(([path, name, Icon]) => <NavLink key={path} to={path} end onClick={onNavigate}><Icon size={18} aria-hidden="true" /><span>{name}</span></NavLink>)}
     </div>)}
   </nav>;
 }

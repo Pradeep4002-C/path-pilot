@@ -4,6 +4,7 @@ import { getAllowedOrigins } from './config.js';
 import { randomUUID } from 'node:crypto';
 import { publicAvatarUrl } from "./cloudinary.js";
 import { activeSessionExpiry, consumeSocketTicket, verifySessionToken, verifySocketTicket } from "./authSession.js";
+import { accountAccess, adultAccountFilter, adultCollaborationEnabled } from "./accountEligibility.js";
 
 // Room ids accepted from clients (socket.io auto-generated ids / our uuid /
 // the previous firebase-style ids). Kept deliberately strict so a client
@@ -68,8 +69,9 @@ export function initSocket(httpServer, app, { requireTicket = false } = {}) {
                 : verifySessionToken(parseCookies(socket.handshake.headers?.cookie).jwt || socket.handshake.auth?.token);
             const expiresAt = session && await activeSessionExpiry(session);
             if (!expiresAt) return next(new Error("UNAUTHORIZED"));
-            const user = await User.findById(session.userId).select("_id fullName profilePic");
-            if (!user || expiresAt <= Date.now()) return next(new Error("UNAUTHORIZED"));
+            if (!adultCollaborationEnabled()) return next(new Error("UNAUTHORIZED"));
+            const user = await User.findOne({ _id: session.userId, ...adultAccountFilter() }).select("_id fullName profilePic email ageBand acceptedPolicyVersion accessSuspendedAt");
+            if (!user || !(await accountAccess(user)).collaboration || expiresAt <= Date.now()) return next(new Error("UNAUTHORIZED"));
             if (requireTicket && !await consumeSocketTicket(session)) return next(new Error("UNAUTHORIZED"));
             socket.data.session = session;
             socket.data.expiresAt = expiresAt;
@@ -101,7 +103,10 @@ export function initSocket(httpServer, app, { requireTicket = false } = {}) {
         const validateConnection = async () => {
             if (!socket.connected) return false;
             try {
-                if (await activeSessionExpiry(session)) return socket.connected;
+                if (adultCollaborationEnabled() && await activeSessionExpiry(session)) {
+                    const user = await User.findOne({ _id: session.userId, ...adultAccountFilter() }).select("_id email ageBand acceptedPolicyVersion accessSuspendedAt");
+                    if (user && (await accountAccess(user)).collaboration) return socket.connected;
+                }
             } catch {
                 // Storage failure must also prevent protected events.
             }
@@ -113,6 +118,10 @@ export function initSocket(httpServer, app, { requireTicket = false } = {}) {
         let pending = validateConnection();
         const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
         expiry.unref();
+        const accessCheck = setInterval(() => {
+            pending = pending.then(validateConnection);
+        }, 15000);
+        accessCheck.unref();
         let events = 0;
         let resetAt = 0;
         socket.use((_event, next) => {
@@ -213,6 +222,7 @@ export function initSocket(httpServer, app, { requireTicket = false } = {}) {
         socket.on("leave-room", () => removeFromRoom(socket));
         socket.on("disconnect", () => {
             clearTimeout(expiry);
+            clearInterval(accessCheck);
             removeFromRoom(socket);
         });
     });

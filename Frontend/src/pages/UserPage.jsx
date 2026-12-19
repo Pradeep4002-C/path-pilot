@@ -82,7 +82,7 @@ export default function UserPage() {
           <li><Link className="pp-item-link" to="/applications"><FileText size={18} aria-hidden="true" /><span><strong>Application tracker</strong><small>{applicationSummary.data ? `${applicationSummary.data.total} tracked applications` : "Open application tracker"}</small></span></Link></li>
         </ul>
       </Panel><Panel title="Quick access"><ul className="pp-work-list pp-dashboard-links">
-        {shortcuts.map(([Icon, path, title, description, accent]) => <li key={path} data-accent={accent}><Link className="pp-item-link" to={path}>
+        {shortcuts.filter(([, path]) => user?.eligibility?.collaboration || !["/community", "/videocall"].includes(path)).map(([Icon, path, title, description, accent]) => <li key={path} data-accent={accent}><Link className="pp-item-link" to={path}>
           <span className="pp-dashboard-link-icon"><Icon size={18} aria-hidden="true" /></span><span><strong>{title}</strong><small>{description}</small></span>
         </Link></li>)}
       </ul></Panel></div>

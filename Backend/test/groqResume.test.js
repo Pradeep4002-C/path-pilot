@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { policyVersion } from "../src/lib/accountEligibility.js";
 import { createHostedBudget, canUseGroq, groqModel, unsuitableHostedExcerpt } from "../src/utils/groqAccess.js";
 import { GroqResponseError, rewriteWithGroq } from "../src/utils/groqResume.js";
 import { groundResumeSuggestion, resumeFacts } from "../src/utils/resumeAssistance.js";
@@ -88,11 +89,12 @@ test("private loopback eligibility and excerpt minimization fail closed", () => 
     CLIENT_ORIGINS: "http://127.0.0.1:5176", HOST: "127.0.0.1", NODE_ENV: "test", GROQ_APPROVED_ACCOUNT_IDS: "synthetic" };
   const previous = Object.fromEntries(Object.keys(config).map((name) => [name, process.env[name]]));
   const request = (headers = {}, remoteAddress = "127.0.0.1") => ({
-    user: { _id: "synthetic" }, get: (k) => ({ origin: config.CLIENT_ORIGINS, ...headers })[k], socket: { remoteAddress },
+    user: { _id: "synthetic", ageBand: "adult", acceptedPolicyVersion: policyVersion }, get: (k) => ({ origin: config.CLIENT_ORIGINS, ...headers })[k], socket: { remoteAddress },
   });
   try {
     Object.assign(process.env, config);
     assert.equal(canUseGroq(request()), true);
+    assert.equal(canUseGroq({ ...request(), user: { ...request().user, ageBand: "teen" } }), false);
     assert.equal(canUseGroq({ ...request(), user: { _id: "unapproved" } }), false);
     assert.equal(canUseGroq(request({ origin: "https://example.invalid" })), false);
     assert.equal(canUseGroq(request({ forwarded: "for=192.0.2.5" })), false);

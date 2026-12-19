@@ -47,7 +47,8 @@ const communityPostSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'
     }],
-    comments: [commentSchema]
+    comments: [commentSchema],
+    moderationHiddenAt: Date,
 }, {
     timestamps: true,
     toJSON: { virtuals: true },
@@ -71,4 +72,4 @@ communityPostSchema.virtual('commentCount').get(function() {
 
 const CommunityPost = mongoose.model('CommunityPost', communityPostSchema);
 
-export default CommunityPost; 
+export default CommunityPost;

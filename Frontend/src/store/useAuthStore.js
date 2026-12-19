@@ -11,6 +11,18 @@ let authCheck;
 let sessionRevision = 0;
 let profileRevision = 0;
 export const accountChangedKey = "pathpilot:account-changed";
+const sessionHintKey = "pathpilot:session-present";
+
+export function hasSessionHint() {
+  try { return localStorage.getItem(sessionHintKey) === "yes"; } catch { return false; }
+}
+
+function rememberSession(present) {
+  try {
+    if (present) localStorage.setItem(sessionHintKey, "yes");
+    else localStorage.removeItem(sessionHintKey);
+  } catch { /* Browser storage can be unavailable. */ }
+}
 
 async function fetchSession(waitForStartup) {
   if (!waitForStartup) return readSession(15_000);
@@ -55,7 +67,8 @@ export const useAuthStore = create((set, get) => {
     try {
       const res = await axiosInstance.post(`/auth/${kind}`, data);
       clearPrivateState();
-      set({ authUser: res.data, sessionError: null, sessionExpired: false, isUpdatingProfile: false });
+      set({ authUser: res.data, sessionError: null, sessionExpired: false, isUpdatingProfile: false, isCheckingAuth: false });
+      rememberSession(true);
       signalAccountChange();
       toast.success(message);
       return true;
@@ -89,15 +102,19 @@ export const useAuthStore = create((set, get) => {
       const photoRevision = profileRevision;
       authCheck = fetchSession(!localPreview && !quiet).then((data) => {
         if (revision !== sessionRevision) return;
+        rememberSession(true);
         if (get().authUser?._id !== data._id) {
           clearPrivateState();
           set({ authUser: data, isUpdatingProfile: false, sessionExpired: false, sessionError: null });
         } else if (photoRevision === profileRevision) {
+          const prior = get().authUser?.eligibility;
+          if ((prior?.workspace && !data.eligibility?.workspace) || (prior?.collaboration && !data.eligibility?.collaboration)) clearPrivateState();
           set({ authUser: data, sessionExpired: false, sessionError: null });
         }
       }).catch((error) => {
         if (revision !== sessionRevision) return;
         if (error.response?.status === 401) {
+          rememberSession(false);
           const wasSignedIn = !!get().authUser;
           if (wasSignedIn) clearPrivateState();
           set({ authUser: null, isUpdatingProfile: false, sessionExpired: wasSignedIn || get().sessionExpired });
@@ -114,6 +131,20 @@ export const useAuthStore = create((set, get) => {
     signup: (data) => submit("signup", "isSigningUp", data, "Account created"),
     login: (data) => submit("login", "isLoggingIn", data, "Signed in"),
 
+    confirmEligibility: async (data) => {
+      const revision = sessionRevision;
+      try {
+        const { data: account } = await axiosInstance.post("/auth/eligibility", data);
+        if (revision !== sessionRevision || account._id !== get().authUser?._id) return { ok: false, message: "Your session changed. Sign in again." };
+        clearPrivateState();
+        set({ authUser: account });
+        signalAccountChange();
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, message: requestError(error, "Could not confirm your account eligibility.") };
+      }
+    },
+
     logout: async () => {
       if (get().isLoggingOut) return false;
       set({ isLoggingOut: true });
@@ -121,6 +152,7 @@ export const useAuthStore = create((set, get) => {
         await axiosInstance.post("/auth/logout");
         clearPrivateState();
         set({ authUser: null, sessionError: null, sessionExpired: false, isUpdatingProfile: false });
+        rememberSession(false);
         signalAccountChange();
         toast.success("Signed out");
         return true;
@@ -173,9 +205,12 @@ axiosInstance.interceptors.response.use(undefined, (error) => {
       error.config?.pathPilotSessionRevision === sessionRevision) {
     void useAuthStore.getState().checkAuth(true);
   }
+  if (error.response?.status === 403 && ["ELIGIBILITY_REQUIRED", "FEATURE_UNAVAILABLE"].includes(error.response.data?.code) &&
+      error.config?.pathPilotSessionRevision === sessionRevision) void useAuthStore.getState().checkAuth(true);
   if (error.response?.status === 401 && error.config?.pathPilotSessionRevision === sessionRevision && error.config.url !== "/auth/check" &&
       useAuthStore.getState().authUser) {
     clearPrivateState();
+    rememberSession(false);
     useAuthStore.setState({ authUser: null, sessionExpired: true, sessionError: null, isUpdatingProfile: false });
     toast.error("Your session expired. Sign in again.");
   }

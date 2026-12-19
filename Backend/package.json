@@ -6,6 +6,7 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "writing-access": "node scripts/writingAccess.js",
+    "account-access": "node scripts/accountAccess.js",
     "test": "node --test"
   },
   "author": "",

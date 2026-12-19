@@ -1,12 +1,9 @@
 import { Link } from "react-router-dom";
 import { Brand, Container } from "./Primitives.jsx";
-import { policyDestination } from "./publicTheme.js";
 import { useAuthStore } from "../store/useAuthStore.js";
 
 export default function Footer() {
   const authUser = useAuthStore((state) => state.authUser);
-  const terms = policyDestination(import.meta.env.VITE_TERMS_URL);
-  const privacy = policyDestination(import.meta.env.VITE_PRIVACY_URL);
   return <footer className="pp-footer">
     <Container>
       <div className="pp-footer-grid">
@@ -23,7 +20,7 @@ export default function Footer() {
         </nav>
         <nav aria-label="Account links">
           <h2>Account</h2>
-          {authUser ? <Link to="/user">Open workspace</Link> : <>
+          {authUser ? <Link to={authUser.eligibility?.workspace ? "/user" : "/account-eligibility"}>Open account</Link> : <>
             <Link to="/login">Log in</Link>
             <Link to="/signup">Create an account</Link>
           </>}
@@ -31,10 +28,9 @@ export default function Footer() {
       </div>
       <div className="pp-footer-base">
         <span>PathPilot · Placement preparation</span>
-        {(terms || privacy) && <div className="pp-footer-meta">
-          {terms && <a href={terms}>Terms</a>}
-          {privacy && <a href={privacy}>Privacy</a>}
-        </div>}
+        <div className="pp-footer-meta">
+          <Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link><Link to="/privacy#requests">Account requests</Link><Link to="/terms#reporting">Report abuse</Link>
+        </div>
       </div>
     </Container>
   </footer>;
