@@ -43,7 +43,10 @@ function verifyToken(token, audience) {
     if (typeof claims.userId === "string" && mongoose.isObjectIdOrHexString(claims.userId) &&
         typeof claims.sid === "string" && sessionIdPattern.test(claims.sid) &&
         Number.isSafeInteger(claims.exp) && Number.isSafeInteger(exp)) {
-      return { userId: claims.userId, sid: claims.sid, exp };
+      const session = { userId: claims.userId, sid: claims.sid, exp };
+      if (!audience) return session;
+      if (typeof claims.jti !== "string" || !sessionIdPattern.test(claims.jti) || claims.exp > exp) return null;
+      return { ...session, ticketId: claims.jti, ticketExp: claims.exp };
     }
   } catch {
     // Invalid or expired credentials have no active session.
@@ -57,8 +60,28 @@ export const verifySocketTicket = (token) => verifyToken(token, socketAudience);
 export function issueSocketTicket({ userId, sid, exp: sessionExp }) {
   const exp = Math.min(sessionExp, Math.floor(Date.now() / 1000) + 60);
   return jwt.sign({ userId, sid, exp, sessionExp }, process.env.JWT_SECRET, {
-    algorithm: "HS256", audience: socketAudience,
+    algorithm: "HS256", audience: socketAudience, jwtid: randomUUID(),
   });
+}
+
+export async function consumeSocketTicket({ sid, userId, ticketId, ticketExp }) {
+  const now = new Date();
+  const ticketExpiry = new Date(ticketExp * 1000);
+  if (ticketExpiry <= now) return false;
+  const activeSession = { _id: sid, userId, revokedAt: null, expiresAt: { $gt: now } };
+  // Discard expired ticket identifiers so a long-lived session stays small.
+  await AuthSession.updateOne(activeSession, {
+    $pull: { usedSocketTickets: { expiresAt: { $lte: now } } },
+  }, { maxTimeMS: 3000 });
+  const consumedAt = new Date();
+  if (ticketExpiry <= consumedAt) return false;
+  // The match and append are one atomic write, including across process restarts.
+  const result = await AuthSession.updateOne({
+    ...activeSession, expiresAt: { $gt: consumedAt }, "usedSocketTickets.id": { $ne: ticketId },
+  }, {
+    $push: { usedSocketTickets: { id: ticketId, expiresAt: ticketExpiry } },
+  }, { maxTimeMS: 3000 });
+  return result.modifiedCount === 1;
 }
 
 export async function activeSessionExpiry({ sid, userId, exp }) {

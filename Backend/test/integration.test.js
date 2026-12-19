@@ -384,6 +384,7 @@ describe("PathPilot loopback regression", () => {
       const { data: { ticket } } = await request("POST", "/api/auth/socket-ticket", 200, session);
       const ticketClaims = jwt.decode(ticket);
       assert.equal(ticketClaims.aud, "pathpilot/socket");
+      assert.ok(ticketClaims.jti);
       assert.ok(ticketClaims.exp - ticketClaims.iat <= 60);
       assert.equal(ticketClaims.sessionExp, decodeSession(account).exp);
       await request("GET", "/api/auth/check", 401, {
@@ -414,10 +415,29 @@ describe("PathPilot loopback regression", () => {
       client.connect();
       await connected;
       assert.equal((await client.timeout(2500).emitWithAck("create-room", {})).ok, true);
+      // A valid ticket is one-use even before expiry and while its original socket is active.
+      await rejectsConnection({ ticket }, { Origin: origin });
+      const { data: { ticket: freshTicket } } = await request("POST", "/api/auth/socket-ticket", 200, session);
+      assert.notEqual(jwt.decode(freshTicket).jti, ticketClaims.jti);
+      const contenders = Array.from({ length: 2 }, () => connect({ ticket: freshTicket }, { Origin: origin }));
+      const outcomes = await Promise.all(contenders.map(async (contender) => {
+        const signal = AbortSignal.timeout(2500);
+        const outcome = Promise.race([
+          once(contender, "connect", { signal }).then(() => contender),
+          once(contender, "connect_error", { signal }).then(() => null),
+        ]);
+        contender.connect();
+        return outcome;
+      }));
+      // Two simultaneous uses of a fresh ticket must produce exactly one socket.
+      const successful = outcomes.filter(Boolean);
+      assert.equal(successful.length, 1);
       const disconnected = once(client, "disconnect", { signal: AbortSignal.timeout(2500) });
+      const freshDisconnected = once(successful[0], "disconnect", { signal: AbortSignal.timeout(2500) });
       const logout = await request("POST", "/api/auth/logout", 200, session);
       assert.match(logout.issued, /^jwt=; Path=\/; .*; HttpOnly; Secure; SameSite=Strict/i);
       await disconnected;
+      await freshDisconnected;
       await request("GET", "/api/auth/check", 401, session);
       await rejectsConnection({ ticket }, { Origin: origin });
     } finally {

@@ -3,7 +3,7 @@ import User from '../models/User.model.js';
 import { getAllowedOrigins } from './config.js';
 import { randomUUID } from 'node:crypto';
 import { publicAvatarUrl } from "./cloudinary.js";
-import { activeSessionExpiry, verifySessionToken, verifySocketTicket } from "./authSession.js";
+import { activeSessionExpiry, consumeSocketTicket, verifySessionToken, verifySocketTicket } from "./authSession.js";
 
 // Room ids accepted from clients (socket.io auto-generated ids / our uuid /
 // the previous firebase-style ids). Kept deliberately strict so a client
@@ -70,6 +70,7 @@ export function initSocket(httpServer, app, { requireTicket = false } = {}) {
             if (!expiresAt) return next(new Error("UNAUTHORIZED"));
             const user = await User.findById(session.userId).select("_id fullName profilePic");
             if (!user || expiresAt <= Date.now()) return next(new Error("UNAUTHORIZED"));
+            if (requireTicket && !await consumeSocketTicket(session)) return next(new Error("UNAUTHORIZED"));
             socket.data.session = session;
             socket.data.expiresAt = expiresAt;
             socket.data.user = publicUser(user);
