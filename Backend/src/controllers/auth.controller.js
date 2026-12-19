@@ -122,7 +122,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   // A failed compare-and-set proves the newly allocated URL was never published.
   const updatedUser = await User.findOneAndUpdate(
     { _id: req.user._id, profilePic: req.user.profilePic || { $in: ["", null] } },
-    { profilePic: url.href }, { new: true }
+    { profilePic: url.href }, { returnDocument: "after" }
   ).select("_id fullName email profilePic createdAt");
   if (!updatedUser) {
     await discardUnpublished();

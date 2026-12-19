@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "has": [{ "type": "cookie", "key": "jwt", "value": "(?<pathPilotSession>[A-Za-z0-9_.-]+)" }],
+      "continue": true,
+      "transforms": [{
+        "type": "request.headers",
+        "op": "set",
+        "target": { "key": "cookie" },
+        "args": "jwt=$pathPilotSession"
+      }]
+    },
+    {
+      "src": "/api/(.*)",
+      "missing": [{ "type": "cookie", "key": "jwt", "value": "[A-Za-z0-9_.-]+" }],
+      "continue": true,
+      "transforms": [{ "type": "request.headers", "op": "delete", "target": { "key": "cookie" } }]
+    },
+    {
+      "src": "/api/(.*)",
+      "dest": "${RENDER_API_ORIGIN}/api/$1",
+      "env": ["RENDER_API_ORIGIN"],
+      "headers": { "Cache-Control": "private, no-store" },
+      "transforms": [{
+        "type": "request.headers",
+        "op": "set",
+        "target": { "key": "x-pathpilot-proxy-key" },
+        "args": "${API_PROXY_KEY}",
+        "env": ["API_PROXY_KEY"]
+      }]
+    },
+    { "handle": "filesystem" },
+    { "src": "/(?!(?:assets|api|socket\\.io)(?:/|$)).*", "dest": "/index.html" }
+  ]
+}

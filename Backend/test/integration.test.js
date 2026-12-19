@@ -202,6 +202,19 @@ after(async () => {
 describe("PathPilot loopback regression", () => {
   test("readiness, normalized registration, duplicate races, legacy bcrypt, login and session restoration", async () => {
     await request("GET", "/health", 200);
+    assert.deepEqual((await request("GET", "/live", 200)).data, { status: "alive" });
+    assert.deepEqual((await request("GET", "/ready", 200)).data, { status: "ready" });
+    const database = mongoose.connection.db;
+    const command = database.command;
+    database.command = (operation, ...options) => operation.ping
+      ? Promise.reject(new Error("Synthetic ping failure"))
+      : command.call(database, operation, ...options);
+    try {
+      assert.deepEqual((await request("GET", "/ready", 503)).data, { status: "unavailable" });
+      await request("GET", "/live", 200);
+    } finally {
+      database.command = command;
+    }
     await request("GET", "/api/auth/check", 401);
     await request("POST", "/api/auth/signup", 400, { body: { ...credentials("invalid"), email: "invalid" } });
     owner = await request("POST", "/api/auth/signup", 201, {
@@ -335,6 +348,83 @@ describe("PathPilot loopback regression", () => {
       assert.ok(/^jwt=; Path=\/; Expires=.*; HttpOnly; Secure; SameSite=Strict/i.test(logout.issued));
     } finally {
       process.env.NODE_ENV = "test";
+    }
+  });
+
+  test("the hosted proxy preserves cookie sessions and issues only short-lived socket credentials", { timeout: 10000 }, async () => {
+    const origin = "https://pathpilot-fixture.vercel.app";
+    const apiProxyKey = randomBytes(32).toString("base64url");
+    const priorNodeEnv = process.env.NODE_ENV;
+    const priorOrigins = process.env.CLIENT_ORIGINS;
+    process.env.NODE_ENV = "production";
+    process.env.CLIENT_ORIGINS = origin;
+    const app = createApp({ apiProxyKey });
+    const hostedServer = createServer(app);
+    const hostedIo = initSocket(hostedServer, app, { requireTicket: true });
+    const clients = [];
+    try {
+      hostedServer.listen(0, host);
+      await once(hostedServer, "listening");
+      const base = `http://${host}:${hostedServer.address().port}`;
+      const headers = { Origin: origin, "X-PathPilot-Proxy-Key": apiProxyKey };
+      const signup = credentials("hosted-proxy");
+      await request("GET", "/live", 200, { base });
+      await request("GET", "/api/auth/check", 404, { base });
+      await request("POST", "/api/auth/signup", 404, { base, body: signup });
+      await request("POST", "/api/auth/signup", 403, { base, body: signup,
+        headers: { "X-PathPilot-Proxy-Key": apiProxyKey } });
+      await request("POST", "/api/auth/signup", 403, { base, body: signup,
+        headers: { ...headers, Origin: "https://another.example" } });
+      const account = await request("POST", "/api/auth/signup", 201, { base, headers, body: signup });
+      const session = { base, headers, cookie: account.cookie };
+      assert.match(account.issued, /; HttpOnly; Secure; SameSite=Strict/i);
+      assert.doesNotMatch(account.issued, /; Domain=/i);
+      await request("GET", "/api/auth/check", 200, session);
+      await request("POST", "/api/auth/socket-ticket", 401, { base, headers });
+      const { data: { ticket } } = await request("POST", "/api/auth/socket-ticket", 200, session);
+      const ticketClaims = jwt.decode(ticket);
+      assert.equal(ticketClaims.aud, "pathpilot/socket");
+      assert.ok(ticketClaims.exp - ticketClaims.iat <= 60);
+      assert.equal(ticketClaims.sessionExp, decodeSession(account).exp);
+      await request("GET", "/api/auth/check", 401, {
+        base, headers: { ...headers, Authorization: `Bearer ${ticket}` },
+      });
+
+      const connect = (auth, extraHeaders) => {
+        const client = connectSocket(base, { auth, extraHeaders, transports: ["websocket"],
+          autoConnect: false, reconnection: false, forceNew: true });
+        clients.push(client);
+        return client;
+      };
+      async function rejectsConnection(auth, extraHeaders) {
+        const client = connect(auth, extraHeaders);
+        const failure = new Promise((resolve) => client.once("connect_error", resolve));
+        client.connect();
+        assert.ok(await failure);
+      }
+      await rejectsConnection({ token: account.cookie.slice(4) }, { Origin: origin, Cookie: account.cookie });
+      await rejectsConnection({ ticket }, {});
+      await rejectsConnection({ ticket }, { Origin: "https://another.example" });
+      const expiredTicket = jwt.sign({ ...ticketClaims, exp: ticketClaims.iat - 1 }, process.env.JWT_SECRET, {
+        algorithm: "HS256",
+      });
+      await rejectsConnection({ ticket: expiredTicket }, { Origin: origin });
+      const client = connect({ ticket }, { Origin: origin });
+      const connected = once(client, "connect", { signal: AbortSignal.timeout(2500) });
+      client.connect();
+      await connected;
+      assert.equal((await client.timeout(2500).emitWithAck("create-room", {})).ok, true);
+      const disconnected = once(client, "disconnect", { signal: AbortSignal.timeout(2500) });
+      const logout = await request("POST", "/api/auth/logout", 200, session);
+      assert.match(logout.issued, /^jwt=; Path=\/; .*; HttpOnly; Secure; SameSite=Strict/i);
+      await disconnected;
+      await request("GET", "/api/auth/check", 401, session);
+      await rejectsConnection({ ticket }, { Origin: origin });
+    } finally {
+      clients.forEach((client) => client.disconnect());
+      await hostedIo.close();
+      process.env.NODE_ENV = priorNodeEnv;
+      process.env.CLIENT_ORIGINS = priorOrigins;
     }
   });
 

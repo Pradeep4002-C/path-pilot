@@ -166,7 +166,7 @@ PathPilot/
 
 ## Getting started
 
-Use **Node.js 22 and npm 10**, the versions used for verification. Obtain the private checkout or source bundle from the project owner. From the repository root, install both packages from their lockfiles.
+Use **Node.js 24 and npm** for the verified deployment build. Obtain the private checkout or source bundle from the project owner. From the repository root, install both packages from their lockfiles.
 
 ```sh
 npm --prefix Backend ci
@@ -193,7 +193,7 @@ Copy [the backend example](Backend/.env.example) to `Backend/.env` and set the d
 
 | Variable | Status | Purpose and safe example |
 | --- | --- | --- |
-| `VITE_API_URL`, `VITE_SOCKET_URL` | Optional | Override REST or Socket.IO addresses for a custom setup. Defaults are `http://127.0.0.1:5031/api` and its origin when opened at the canonical address. |
+| `VITE_API_URL`, `VITE_SOCKET_URL` | Hosted configuration | Set the HTTPS API URL ending in `/api` and the Socket.IO origin. The canonical loopback preview defaults to `http://127.0.0.1:5031/api` and its origin. |
 | `VITE_TERMS_URL`, `VITE_PRIVACY_URL` | Optional | Approved policy page URLs. Signup displays legal acceptance when both are configured. Leave blank for a local demo without those pages. |
 | `VITE_ICE_SERVERS` | Optional | JSON array of ICE server descriptors. Default STUN is available. Keep long-lived TURN secrets out of Vite configuration. |
 

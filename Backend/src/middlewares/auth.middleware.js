@@ -22,6 +22,7 @@ export async function protectRoute(req, res, next) {
     if (!user || expiresAt <= Date.now()) return invalid();
     if (!matchesExpectedAccount(req, res, user.id)) return;
     req.user = user;
+    req.authSession = claims;
     next();
   } catch {
     next(sessionUnavailable());

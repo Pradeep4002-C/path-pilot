@@ -11,6 +11,7 @@ import { EmptyState, LoadingState, Page } from "./workspace/WorkspaceUi.jsx";
 import "./public-site/public.css";
 import "./workspace/workspace.css";
 import { accountChangedKey, useAuthStore } from "./store/useAuthStore.js";
+import { localPreview } from "./lib/config.js";
 import LandingPage from "./pages/LandingPage";
 const LoginPage = lazy(() => import("./pages/LoginPage.jsx"));
 const SignupPage = lazy(() => import("./pages/SignupPage.jsx"));
@@ -43,7 +44,7 @@ const titles = {
 function RequireSession() {
   const { authUser, isCheckingAuth, sessionError, checkAuth } = useAuthStore();
   const location = useLocation();
-  if (isCheckingAuth) return <LoadingState>Checking your session…</LoadingState>;
+  if (isCheckingAuth) return <LoadingState>{localPreview ? "Checking your session…" : "Checking your session… The server can take about a minute to start after inactivity."}</LoadingState>;
   if (sessionError) return <Page className="pp-recovery-page"><EmptyState as="h1" icon={CircleAlert} title="Account service unavailable" action={<Button onClick={checkAuth}>Retry</Button>}>{sessionError}</EmptyState></Page>;
   const from = location.pathname + location.search + location.hash;
   return authUser ? <Outlet /> : <Navigate to="/login" replace state={{ from }} />;
@@ -52,7 +53,7 @@ function RequireSession() {
 function GuestOnly() {
   const { authUser, isCheckingAuth } = useAuthStore();
   const { state } = useLocation();
-  if (isCheckingAuth) return <LoadingState>Checking your session…</LoadingState>;
+  if (isCheckingAuth) return <LoadingState>{localPreview ? "Checking your session…" : "Checking your session… The server can take about a minute to start after inactivity."}</LoadingState>;
   const from = typeof state?.from === "string" && /^\/(?![\\/])/.test(state.from) ? state.from : "/user";
   return authUser ? <Navigate to={from} replace /> : <Outlet />;
 }

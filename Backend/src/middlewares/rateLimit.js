@@ -1,4 +1,4 @@
-export function rateLimit(maxRequests, windowMs, keyFor = (req) => req.ip) {
+export function rateLimit(maxRequests, windowMs, keyFor = (req) => req.pathPilotClientIp || req.ip) {
   const counters = new Map();
   let resetAt = 0;
   return (req, res, next) => {

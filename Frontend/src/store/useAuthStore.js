@@ -2,6 +2,7 @@ import { create } from "zustand";
 import toast from "react-hot-toast";
 import { axiosInstance, requestError } from "../lib/axios.js";
 import { socket } from "../lib/socket.js";
+import { localPreview } from "../lib/config.js";
 import useGoalsStore from "./useGoalsStore.js";
 import useCommunityStore from "./useCommunityStore.js";
 import { usePreparationStore } from "./usePreparationStore.js";
@@ -10,6 +11,30 @@ let authCheck;
 let sessionRevision = 0;
 let profileRevision = 0;
 export const accountChangedKey = "pathpilot:account-changed";
+
+async function fetchSession(waitForStartup) {
+  if (!waitForStartup) return readSession(15_000);
+  const deadline = Date.now() + 75_000;
+  let lastError;
+  for (const delay of [0, 4000, 10000, 20000, 26000]) {
+    if (delay >= deadline - Date.now()) break;
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await readSession(Math.min(15_000, Math.max(1, deadline - Date.now())));
+    } catch (error) {
+      const status = error.response?.status;
+      if (status && ![502, 503, 504].includes(status)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+async function readSession(timeout) {
+  const { data } = await axiosInstance.get("/auth/check", { timeout });
+  if (!data || typeof data._id !== "string") throw new Error("Invalid account-service response");
+  return data;
+}
 
 function signalAccountChange() {
   try { localStorage.setItem(accountChangedKey, crypto.randomUUID()); } catch { /* The current tab still updates. */ }
@@ -62,7 +87,7 @@ export const useAuthStore = create((set, get) => {
       if (!quiet) set({ isCheckingAuth: true, sessionError: null });
       const revision = sessionRevision;
       const photoRevision = profileRevision;
-      authCheck = axiosInstance.get("/auth/check").then(({ data }) => {
+      authCheck = fetchSession(!localPreview && !quiet).then((data) => {
         if (revision !== sessionRevision) return;
         if (get().authUser?._id !== data._id) {
           clearPrivateState();

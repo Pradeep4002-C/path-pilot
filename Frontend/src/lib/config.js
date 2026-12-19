@@ -1,7 +1,11 @@
-const localBackend = `${window.location.protocol}//${window.location.hostname}:5031`;
+const { origin, protocol, hostname } = window.location;
+export const localPreview = ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
+const localBackend = `${protocol}//${hostname}:5031`;
 
-export const API_URL = import.meta.env.VITE_API_URL || `${localBackend}/api`;
-export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || new URL(API_URL, window.location.origin).origin;
+export const API_URL = import.meta.env.VITE_API_URL || (localPreview ? `${localBackend}/api` : "/api");
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || new URL(API_URL, origin).origin;
+export const socketUsesTicket = new URL(API_URL, origin).origin === origin &&
+  new URL(SOCKET_URL, origin).origin !== origin;
 
 export function getIceServers() {
   const defaults = [{ urls: ["stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }];

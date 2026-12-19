@@ -94,7 +94,7 @@ async function update(req, res, fields) {
     const updated = await Goal.findOneAndUpdate(
       { ...filter, __v: goal.__v ?? 0 },
       { $set: transition(goal, fields), $inc: { __v: 1 } },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
     if (updated) return res.json(updated);
   }

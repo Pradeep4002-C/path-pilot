@@ -3,7 +3,7 @@ import User from '../models/User.model.js';
 import { getAllowedOrigins } from './config.js';
 import { randomUUID } from 'node:crypto';
 import { publicAvatarUrl } from "./cloudinary.js";
-import { activeSessionExpiry, verifySessionToken } from "./authSession.js";
+import { activeSessionExpiry, verifySessionToken, verifySocketTicket } from "./authSession.js";
 
 // Room ids accepted from clients (socket.io auto-generated ids / our uuid /
 // the previous firebase-style ids). Kept deliberately strict so a client
@@ -35,15 +35,16 @@ function parseCookies(header = "") {
 // Only expose non-sensitive profile fields over the signalling channel.
 const publicUser = (user) => ({ id: String(user._id ?? user.id), fullName: user.fullName, profilePic: publicAvatarUrl(user.profilePic) });
 
-export function initSocket(httpServer, app) {
+export function initSocket(httpServer, app, { requireTicket = false } = {}) {
     const rooms = new Map();
     const allowedOrigins = getAllowedOrigins();
     const io = new Server(httpServer, {
         maxHttpBufferSize: 128 * 1024,
-        allowRequest: (req, done) => done(null, !req.headers.origin || allowedOrigins.includes(req.headers.origin)),
+        allowRequest: (req, done) => done(null, allowedOrigins.includes(req.headers.origin) ||
+            (!requireTicket && !req.headers.origin)),
         cors: {
             origin: allowedOrigins,
-            credentials: true,
+            credentials: !requireTicket,
             methods: ["GET", "POST"],
         },
     });
@@ -62,8 +63,9 @@ export function initSocket(httpServer, app) {
     // Handshakes use the same signed session and database checks as the API.
     io.use(async (socket, next) => {
         try {
-            const cookies = parseCookies(socket.handshake.headers?.cookie);
-            const session = verifySessionToken(cookies.jwt || socket.handshake.auth?.token);
+            const session = requireTicket
+                ? verifySocketTicket(socket.handshake.auth?.ticket)
+                : verifySessionToken(parseCookies(socket.handshake.headers?.cookie).jwt || socket.handshake.auth?.token);
             const expiresAt = session && await activeSessionExpiry(session);
             if (!expiresAt) return next(new Error("UNAUTHORIZED"));
             const user = await User.findById(session.userId).select("_id fullName profilePic");

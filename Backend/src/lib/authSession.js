@@ -6,6 +6,7 @@ import { ApiError } from "../utils/ApiError.js";
 
 const lifetimeSeconds = 7 * 24 * 60 * 60;
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const socketAudience = "pathpilot/socket";
 
 export const sessionUnavailable = () => new ApiError(503, "Account service is temporarily unavailable");
 
@@ -33,18 +34,31 @@ export const clearSession = (res) => res.clearCookie("jwt", cookieOptions());
 export const requestToken = (req) =>
   req.cookies.jwt || req.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
-export function verifySessionToken(token) {
+function verifyToken(token, audience) {
   if (typeof token !== "string") return null;
   try {
-    const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"], audience });
+    if (claims.aud !== audience) return null;
+    const exp = audience ? claims.sessionExp : claims.exp;
     if (typeof claims.userId === "string" && mongoose.isObjectIdOrHexString(claims.userId) &&
-        typeof claims.sid === "string" && sessionIdPattern.test(claims.sid) && Number.isSafeInteger(claims.exp)) {
-      return { userId: claims.userId, sid: claims.sid, exp: claims.exp };
+        typeof claims.sid === "string" && sessionIdPattern.test(claims.sid) &&
+        Number.isSafeInteger(claims.exp) && Number.isSafeInteger(exp)) {
+      return { userId: claims.userId, sid: claims.sid, exp };
     }
   } catch {
     // Invalid or expired credentials have no active session.
   }
   return null;
+}
+
+export const verifySessionToken = (token) => verifyToken(token);
+export const verifySocketTicket = (token) => verifyToken(token, socketAudience);
+
+export function issueSocketTicket({ userId, sid, exp: sessionExp }) {
+  const exp = Math.min(sessionExp, Math.floor(Date.now() / 1000) + 60);
+  return jwt.sign({ userId, sid, exp, sessionExp }, process.env.JWT_SECRET, {
+    algorithm: "HS256", audience: socketAudience,
+  });
 }
 
 export async function activeSessionExpiry({ sid, userId, exp }) {

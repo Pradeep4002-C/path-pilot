@@ -46,7 +46,7 @@ export const updatePost = asyncHandler(async (req, res) => {
   const post = await populated(CommunityPost.findOneAndUpdate(
     { _id: postId(req), userId: req.user._id },
     { $set: fields },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   ));
   if (!post) throw new ApiError(404, "Post not found");
   res.json(post);
@@ -71,7 +71,7 @@ export const toggleLike = asyncHandler(async (req, res) => {
         ],
       },
     },
-  }], { new: true }));
+  }], { returnDocument: "after", updatePipeline: true }));
   if (!post) throw new ApiError(404, "Post not found");
   res.json(post);
 });
@@ -84,7 +84,7 @@ export const addComment = asyncHandler(async (req, res) => {
   const post = await populated(CommunityPost.findByIdAndUpdate(
     postId(req),
     { $push: { comments: { userId: req.user._id, content: content.trim() } } },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   ));
   if (!post) throw new ApiError(404, "Post not found");
   res.json(post);

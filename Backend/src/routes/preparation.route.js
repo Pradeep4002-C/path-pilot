@@ -125,7 +125,7 @@ applicationRoutes.get("/:id", asyncHandler(async (req, res) => {
   res.json(item);
 }));
 applicationRoutes.patch("/:id", asyncHandler(async (req, res) => {
-  const item = await Application.findOneAndUpdate(owned(req), { $set: applicationFields(req.body, false) }, { new: true, runValidators: true });
+  const item = await Application.findOneAndUpdate(owned(req), { $set: applicationFields(req.body, false) }, { returnDocument: "after", runValidators: true });
   if (!item) throw new ApiError(404, "Application not found");
   res.json(item);
 }));
@@ -136,10 +136,10 @@ applicationRoutes.delete("/:id", asyncHandler(async (req, res) => {
 }));
 
 async function upsert(Model, filter, update) {
-  try { return await Model.findOneAndUpdate(filter, update, { upsert: true, new: true, runValidators: true }); }
+  try { return await Model.findOneAndUpdate(filter, update, { upsert: true, returnDocument: "after", runValidators: true }); }
   catch (error) {
     if (error.code !== 11000) throw error;
-    return Model.findOneAndUpdate(filter, update, { new: true, runValidators: true });
+    return Model.findOneAndUpdate(filter, update, { returnDocument: "after", runValidators: true });
   }
 }
 
