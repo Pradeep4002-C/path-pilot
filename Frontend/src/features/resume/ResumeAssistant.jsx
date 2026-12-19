@@ -52,7 +52,7 @@ export default function ResumeAssistant({ open, scope, initialTask = scope, sour
 
   async function generate(provider) {
     if (request.current || !facts.trim() || localTooLong || (provider !== "local" && !sendsExternally)) return;
-    if (provider === "local") setConsent(false);
+    setConsent(false);
     setError("");
     setResult(null);
     setNotice("");
@@ -118,7 +118,7 @@ export default function ResumeAssistant({ open, scope, initialTask = scope, sour
       {hosted && <section className="pp-assistant-privacy" aria-labelledby="assistant-privacy-title">
         <h3 id="assistant-privacy-title"><LockKeyhole size={16} aria-hidden="true" /> External processing</h3>
         <p className="pp-muted">AI suggestions are available. Confirm your eligibility and choose whether to share this excerpt.</p>
-        <p id="assistant-privacy" className="pp-muted">AI sends only the selected text above to GroqCloud for processing. Remove names, contact details, private links and confidential information. Use local wording for excerpts you don’t want to share.</p>
+        <p id="assistant-privacy" className="pp-muted">PathPilot extracts resume statements from the excerpt above and sends them to GroqCloud to generate a suggestion. Remove names, contact details, private links and confidential information. Use local wording for excerpts you don’t want to share.</p>
         <label className="pp-row"><input type="checkbox" checked={adultConfirmed} disabled={pending}
           onChange={(event) => { setAdultConfirmed(event.target.checked); setConsent(false); setResult(null); }} /> I am 18 or older</label>
         <label className="pp-row"><input type="checkbox" aria-describedby="assistant-privacy" checked={consent}

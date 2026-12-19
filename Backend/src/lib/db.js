@@ -9,6 +9,7 @@ import CommunityPost from "../models/community.model.js";
 import Goal from "../models/goal.model.js";
 import Resume from "../models/resume.model.js";
 import GuardianConsent from "../models/GuardianConsent.model.js";
+import WritingQuota from "../models/WritingQuota.model.js";
 
 const transientNetworkCodes = new Set([
   "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH",
@@ -38,6 +39,6 @@ export async function ConnectDB({ attempts = 1 } = {}) {
       await delay(attempt * 1000);
     }
   }
-  const models = [User, AuthSession, Goal, Resume, CommunityPost, Application, InterviewProgress, Bookmark, GuardianConsent];
+  const models = [User, AuthSession, Goal, Resume, CommunityPost, Application, InterviewProgress, Bookmark, GuardianConsent, WritingQuota];
   await Promise.all(models.map((model) => model.init()));
 }

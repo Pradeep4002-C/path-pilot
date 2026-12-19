@@ -39,6 +39,7 @@ export function createApp({ trustProxyHops = 0, apiProxyKey = "", trustVercelCli
       if (receivedKey.length !== proxyKey.length || !timingSafeEqual(receivedKey, proxyKey)) {
         return res.status(404).json({ message: "Endpoint not found" });
       }
+      req.pathPilotProxyVerified = true;
       const clientIp = req.get("X-Vercel-Forwarded-For");
       if (trustVercelClientIp && isIP(clientIp)) req.pathPilotClientIp = clientIp;
     }

@@ -1,11 +1,13 @@
 import Resume from "../models/resume.model.js";
 import { groundResumeSuggestion, resumeFacts, resumeTasks, selectResumeWording } from "../utils/resumeAssistance.js";
 import { GroqResponseError, rewriteWithGroq } from "../utils/groqResume.js";
-import { canUseGroq, createHostedBudget, groqConfigured, hostedInputLimit, unsuitableHostedExcerpt } from "../utils/groqAccess.js";
+import { canUseGroq, createHostedBudget, groqConfigured, hostedInputLimit, productionWritingLimits, unsuitableHostedExcerpt } from "../utils/groqAccess.js";
+import { reserveWritingAttempt } from "../lib/writingQuota.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 
-const hostedBudget = createHostedBudget();
+const localHostedBudget = createHostedBudget();
+const productionHostedBudget = createHostedBudget();
 
 export const assistantOptions = (req, res) => res.json(canUseGroq(req)
   ? { provider: "hosted", maxInput: hostedInputLimit }
@@ -38,6 +40,7 @@ export const summarizeResume = asyncHandler(async (req, res) => {
   const facts = resumeFacts(text);
   if (!facts.length || facts.length > 16) throw new ApiError(422, "Select between one and sixteen short resume statements.");
   const account = String(req.user._id);
+  const hostedBudget = process.env.NODE_ENV === "production" ? productionHostedBudget : localHostedBudget;
   const delay = hostedBudget.begin(account);
   if (delay) {
     res.set("Retry-After", String(delay));
@@ -47,6 +50,16 @@ export const summarizeResume = asyncHandler(async (req, res) => {
   const cancel = () => { if (!res.writableEnded) controller.abort(); };
   res.once("close", cancel);
   try {
+    if (process.env.NODE_ENV === "production") {
+      const limits = productionWritingLimits();
+      const reserved = limits && await reserveWritingAttempt(account, limits).catch(() => null);
+      if (reserved === null) throw new ApiError(503, "AI availability could not be checked. Use local wording or try again later.");
+      if (!reserved) {
+        res.set("Retry-After", "60");
+        throw new ApiError(429, "The AI request limit has been reached. You can still use local wording.");
+      }
+    }
+    if (controller.signal.aborted) return;
     const suggestions = await rewriteWithGroq(facts, task, controller.signal);
     if (controller.signal.aborted) return;
     const summary = groundResumeSuggestion(facts, suggestions, task);

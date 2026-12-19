@@ -19,6 +19,8 @@ import { initSocket } from "../src/lib/socket.js";
 import { groqModel } from "../src/utils/groqAccess.js";
 import User from "../src/models/User.model.js";
 import AuthSession from "../src/models/AuthSession.model.js";
+import WritingQuota from "../src/models/WritingQuota.model.js";
+import { reserveWritingAttempt } from "../src/lib/writingQuota.js";
 import GuardianConsent from "../src/models/GuardianConsent.model.js";
 import CommunityPost from "../src/models/community.model.js";
 import { policyVersion } from "../src/lib/accountEligibility.js";
@@ -895,6 +897,57 @@ describe("PathPilot loopback regression", () => {
       globalThis.fetch = prior;
       if (token === undefined) delete process.env.GROQ_API_KEY;
       else process.env.GROQ_API_KEY = token;
+    }
+  });
+
+  test("production writing requires the authenticated proxy, explicit consent and an atomic rolling quota", async () => {
+    const origin = "https://pathpilot-fixture.vercel.app";
+    const apiProxyKey = randomBytes(32).toString("base64url");
+    const restore = hostedEnvironment({ NODE_ENV: "production", CLIENT_ORIGINS: origin,
+      GROQ_PRODUCTION_APPROVED: "true", GROQ_DAILY_LIMIT: "2", GROQ_ACCOUNT_DAILY_LIMIT: "1" });
+    const fixture = createServer(createApp({ apiProxyKey }));
+    fixture.listen(0, host);
+    await once(fixture, "listening");
+    const base = "http://" + host + ":" + fixture.address().port;
+    const headers = { Origin: origin, "X-PathPilot-Proxy-Key": apiProxyKey };
+    const options = { base, headers, cookie: member.cookie };
+    const route = "/api/resume/summarize";
+    const body = { provider: "hosted", task: "project", text: "I utilized SQLite.", consent: true, adultConfirmed: true };
+    const priorFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({ model: groqModel, choices: [{ finish_reason: "stop", message: {
+        content: JSON.stringify({ suggestions: [{ source: 0, text: "Used SQLite." }] }),
+      } }] });
+    };
+    try {
+      await request("GET", "/api/resume/assistant", 404, { base, cookie: member.cookie });
+      await request("GET", "/api/resume/assistant", 401, { base, headers });
+      const offered = await request("GET", "/api/resume/assistant", 200, { ...options, headers: { "X-PathPilot-Proxy-Key": apiProxyKey } });
+      assert.equal(offered.data.provider, "hosted");
+      await request("POST", route, 403, { ...options, headers: { ...headers, Origin: "https://unapproved.example" }, body });
+      await request("POST", route, 400, { ...options, body: { ...body, consent: false } });
+      assert.equal(calls, 0);
+      await request("POST", route, 200, { ...options, body });
+      await request("POST", route, 429, { ...options, body });
+      assert.equal(calls, 1);
+      assert.match((await request("POST", route, 200, { ...options, body: { text: body.text } })).data.summary, /SQLite/u);
+      const results = await Promise.all(Array.from({ length: 8 }, () =>
+        reserveWritingAttempt(String(owner.data._id), { total: 2, perAccount: 1 })));
+      assert.equal(results.filter(Boolean).length, 1);
+      assert.equal(await reserveWritingAttempt(String(visitor.data._id), { total: 2, perAccount: 1 }), false);
+      const record = await WritingQuota.findById("groq-production").lean();
+      assert.equal(record.attempts.length, 2);
+      assert.equal((await WritingQuota.collection.indexes()).find((index) => index.key.expiresAt === 1).expireAfterSeconds, 0);
+      await WritingQuota.updateOne({ _id: record._id }, { $set: { "attempts.$[].at": new Date(Date.now() - 86_400_001) } });
+      assert.equal(await reserveWritingAttempt(String(member.data._id), { total: 2, perAccount: 1 }), true);
+      assert.equal((await WritingQuota.findById(record._id)).attempts.length, 1);
+    } finally {
+      restore();
+      globalThis.fetch = priorFetch;
+      await new Promise((resolve) => fixture.close(resolve));
+      await WritingQuota.deleteOne({ _id: "groq-production" });
     }
   });
 

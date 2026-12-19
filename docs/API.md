@@ -32,7 +32,7 @@ MongoDB's unique `_id` index serves session lookups. A TTL index on `expiresAt` 
 | DELETE | `/api/community/delete/:id` | Owner-only discussion deletion. |
 | POST | `/api/community/posts/:id/like` | Atomically toggles the current account's like. |
 | POST | `/api/community/add/:id/comments` | Adds a bounded comment as the active account. |
-| GET | `/api/resume/assistant` | Authenticated. Returns `{ provider: "hosted", maxInput: 1800 }` for an eligible private preview session or `{ provider: "local", tasks: [] }`. |
+| GET | `/api/resume/assistant` | Authenticated. Returns `{ provider: "hosted", maxInput: 1800 }` for an eligible adult session in an approved deployment or `{ provider: "local", tasks: [] }`. |
 | POST | `/api/resume/summarize` | Authenticated. Returns `{ summary }`. Local accepts `text`, optional `task` and `role` up to 12,000 text characters. Hosted accepts `provider: "hosted"`, `text`, `task`, and Booleans `consent: true` and `adultConfirmed: true`. Hosted accepts up to 1,800 characters and 16 short statements. Tasks are `summary`, `summary-refine`, `experience`, and `project`. |
 | POST | `/api/resume/save` | Creates a legacy adult-only owned server record. The active Resume Studio draft remains browser-local. |
 | GET | `/api/applications` | Owned paginated rows. Supports `page`, `stage`, `search`, and `sort`. |
@@ -77,7 +77,7 @@ Call participant events include the same safe name and photo data with `id` as t
 
 ## Hosted writing
 
-Hosted access requires an authenticated, operator-approved adult account on a direct private loopback preview. The operator command stores approval or revocation in the account record. A stored decision overrides the legacy environment allowlist. Public endpoints never expose or accept that field. Age confirmation and excerpt consent are required for each hosted request.
+Hosted access requires an authenticated, eligible adult. Private loopback additionally requires operator approval. Production requires verified API proxy authentication, an approved HTTPS origin for generation requests, and explicit production configuration. A stored revocation also blocks hosted access. Public endpoints never expose or accept the operator decision field. Age confirmation and excerpt consent are required for each request.
 
 The backend sends an indexed set of selected statements to GroqCloud chat completions. The backend owns the model and key. The request has no browsing, external tools, account identifiers or target role. The response returned to the browser contains a grounded suggestion only. Local wording runs inside PathPilot’s backend.
 
@@ -92,4 +92,4 @@ The API allows 16 Writing Assistant requests per account per minute, including i
 | `429` | Account or application request limit, concurrency guard or provider quota. |
 | `502` / `503` / `504` | Invalid or failed provider response, unavailable hosted processing, or timeout. |
 
-Leave hosted writing disabled on public deployments. The [README](../README.md) describes the provider, private preview requirements and optional configuration.
+Production reservations enforce a rolling 24-hour global and per-account limit and a rolling one-minute global limit in MongoDB before provider dispatch. The expiring quota record contains account IDs and timestamps. It contains no resume text. Provider errors or a full quota leave rules-based editing available. See the [release and activation instructions](RELEASE.md#production-groq-activation).

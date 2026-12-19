@@ -4,9 +4,18 @@ import { isEligibleAdult } from "../lib/accountEligibility.js";
 export const groqModel = "openai/gpt-oss-120b";
 export const hostedInputLimit = 1800;
 
+export function productionWritingLimits() {
+  const { GROQ_PRODUCTION_APPROVED, GROQ_DAILY_LIMIT, GROQ_ACCOUNT_DAILY_LIMIT } = process.env;
+  if (GROQ_PRODUCTION_APPROVED !== "true" || !/^[1-9]\d?$/.test(GROQ_DAILY_LIMIT ?? "") ||
+      !/^[1-9]\d?$/.test(GROQ_ACCOUNT_DAILY_LIMIT ?? "")) return null;
+  const total = Number(GROQ_DAILY_LIMIT);
+  const perAccount = Number(GROQ_ACCOUNT_DAILY_LIMIT);
+  return total <= 90 && perAccount <= Math.min(10, total) ? { total, perAccount } : null;
+}
+
 export function groqConfigured() {
   return process.env.GROQ_HOSTED_ENABLED === "true" &&
-    process.env.NODE_ENV !== "production" && process.env.HOST === "127.0.0.1" &&
+    (process.env.NODE_ENV === "production" ? !!productionWritingLimits() : process.env.HOST === "127.0.0.1") &&
     process.env.GROQ_MODEL?.trim() === groqModel && Boolean(process.env.GROQ_API_KEY?.trim());
 }
 
@@ -14,6 +23,11 @@ export function canUseGroq(req) {
   const origin = req.get("origin");
   const user = req.user;
   if (!groqConfigured() || !user?._id || !isEligibleAdult(user)) return false;
+  if (process.env.NODE_ENV === "production") {
+    return req.pathPilotProxyVerified === true && req.accountAccess?.workspace === true &&
+      user.hostedWritingAccess !== "revoked" &&
+      (req.method === "GET" || (origin?.startsWith("https://") && getAllowedOrigins().includes(origin)));
+  }
   const approved = user.hostedWritingAccess === undefined
     ? (process.env.GROQ_APPROVED_ACCOUNT_IDS || "").split(",").some(id => id.trim() === String(user._id))
     : user.hostedWritingAccess === "approved";

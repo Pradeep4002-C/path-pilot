@@ -12,7 +12,7 @@ export default function TermsPage() {
       <Panel title="Access and eligibility" className="pp-work-copy">
         <p>PathPilot is operated by Pradeep Chavan as a personal, non-commercial academic demonstration. Public learning resources are intended for all ages and can be browsed without an account.</p>
         <p>To self-register for the adult workspace, you must accurately confirm that you are at least 18 years old and accept the current terms and privacy notice. An eligible teen aged 13–17 may have a limited private account only through verified parent or lawful guardian permission when that enrollment process is enabled. Under-13 registration is unavailable at this stage. Eligibility for a feature is checked on the server.</p>
-        <p>Community, member discussion bookmarks, image uploads and video calls are restricted to eligible adult accounts when those features are enabled. Hosted generative AI is disabled for all accounts. If you need assistance confirming or changing eligibility, contact support with a parent or guardian where applicable.</p>
+        <p>Community, member discussion bookmarks, image uploads and video calls are restricted to eligible adult accounts when those features are enabled. When enabled, hosted AI is available to eligible adults who explicitly choose to share each resume excerpt. AI availability depends on usage limits and provider status. Rules-based editing remains available. If you need assistance confirming or changing eligibility, contact support with a parent or guardian where applicable.</p>
       </Panel>
       <Panel title="Use PathPilot responsibly" className="pp-work-copy">
         <ul>
