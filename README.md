@@ -12,7 +12,7 @@
   <img alt="GroqCloud" src="https://img.shields.io/badge/GroqCloud-A93817?style=flat-square">
   <a href="LICENSE"><img alt="MIT license for original contributions" src="https://img.shields.io/badge/License-MIT%20%28scoped%29-5966B3?style=flat-square"></a>
 </p>
-<p align="center"><a href="https://pathpilot-git-deploy-default-domains-galaxy-da7e.vercel.app"><strong>Open the protected PathPilot demonstration</strong></a> · Vercel access required</p>
+<p align="center"><a href="https://pathpilot-careers.vercel.app/"><strong>Open PathPilot · pathpilot-careers.vercel.app</strong></a></p>
 <p align="center">
   <a href="#key-features">Features</a> ·
   <a href="#ai-writing-assistant">Writing Assistant</a> ·
@@ -33,7 +33,7 @@ PathPilot brings career exploration, résumé writing, job applications and inte
 
 ### Access and eligibility
 
-The Vercel preview requires project access. Once admitted, visitors of all ages can explore the following resources without a PathPilot account. The application separately enforces private workspace access and age eligibility on the server.
+Visitors of all ages can explore these resources without a Vercel or PathPilot account. Private workspaces require a PathPilot sign-in. The server checks account eligibility before granting access.
 
 | Route | Purpose |
 | --- | --- |
@@ -118,12 +118,13 @@ Vercel serves the frontend and proxies API calls to Render under the same websit
 
 | Service | Configuration | Verification |
 | --- | --- | --- |
-| Vercel Hobby | `Frontend` · `npm ci` · `npm run build` · output `dist` | GitHub preview builds on `deploy/default-domains` are protected. The production branch is `main`. |
-| Render Free, Singapore | `Backend` · `npm ci` · `npm start` · health check `/ready` | Automatic deployment on commit is configured for `deploy/default-domains`. |
+| Vercel Hobby | `Frontend` · `npm ci` · `npm run build` · output `dist` | GitHub pushes to `main` deploy to the public site. The `deploy/default-domains` preview requires Vercel authentication and uses a separately scoped proxy secret. |
+| Render Free, Singapore | `Backend` · `npm ci` · `npm start` · health check `/ready` | On Commit deploys backend changes from `main`. Changes outside the service root can skip the build. |
 | MongoDB Atlas Free | Database access uses restricted network rules | Backend readiness checks database connectivity. |
 
 ### Verification scope
 
+- **Public site.** Signed-out desktop and mobile browsers loaded all seven public routes. Private pages redirected to sign-in. The API rejected anonymous profile updates and socket ticket requests. The backend readiness check reached MongoDB.
 - **Resume Studio.** The protected deployment produced a consented hosted suggestion and recorded a quota attempt using fictional content. The browser exported a one-page PDF.
 - **Storage.** The operator verified a synthetic Cloudinary upload, retrieval and cleanup. An out-of-folder upload returned HTTP 403. That result alone cannot establish isolation across every API. Replaced photos can remain until operator review.
 - **Communication.** The operator reported phone-based testing. Local tests covered signaling, ticket replay rejection and session revocation. The application prompts participants to rejoin after a lost signaling connection. Independent cross-network recovery has not been confirmed.
