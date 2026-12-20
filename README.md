@@ -118,7 +118,7 @@ Vercel serves the React application and forwards API traffic. Render runs Expres
 | Service | Root and commands | Last verified behavior |
 | --- | --- | --- |
 | Vercel Hobby | `Frontend` · `npm ci` · `npm run build` · output `dist` | A push of `8556ab6` triggered a successful protected preview. |
-| Render Free, Singapore | `Backend` · `npm ci` · `npm start` | Last verified deployment `59ff898` was manual. Automatic deployment is unconfirmed. |
+| Render Free, Singapore | `Backend` · `npm ci` · `npm start` | The owner confirmed **On Commit** for `deploy/default-domains`. The last independently verified backend deployment was manual at `59ff898`. No automatic backend build has been observed yet. |
 | MongoDB Atlas Free | Restricted network access | Backend readiness includes database connectivity. |
 
 The only change between those revisions is public-page navigation in `Frontend/src/App.jsx`. The backend sources match. The last signed-out check redirected both the homepage and privacy page to Vercel. Backend readiness returned HTTP 200.
