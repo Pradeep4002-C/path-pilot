@@ -69,11 +69,25 @@ function GuestOnly() {
   return authUser ? <Navigate to={authUser.eligibility?.workspace ? from : "/account-eligibility"} replace /> : <Outlet />;
 }
 
+// Wait for lazy route content before looking up a fragment on first visit.
+function RouteScroll() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const target = hash && document.getElementById(hash.slice(1));
+      if (target) target.scrollIntoView();
+      else window.scrollTo(0, 0);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [pathname, hash]);
+  return null;
+}
+
 export default function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const userId = useAuthStore((state) => state.authUser?._id);
   const eligible = useAuthStore((state) => state.authUser?.eligibility?.workspace);
-  const { pathname, hash } = useLocation();
+  const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
   const workspace = Boolean(userId && eligible) && workspacePaths.has(path);
   const [theme, setTheme] = useState(() => readThemePreference() ?? "dark");
@@ -94,16 +108,11 @@ export default function App() {
   }, [checkAuth]);
   useEffect(() => {
     document.title = path === "/" ? "PathPilot | Placement preparation" : `${titles[path] || "Page not found"} | PathPilot`;
-    const frame = window.requestAnimationFrame(() => {
-      const target = hash && document.getElementById(hash.slice(1));
-      if (target) target.scrollIntoView();
-      else window.scrollTo(0, 0);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [path, hash]);
+  }, [path]);
 
   const main = <main className="pp-public-main pp-route-main" id="main-content" tabIndex={-1}>
     <Suspense fallback={<LoadingState />}>
+      <RouteScroll />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/placements" element={<PlacementsPage />} />
