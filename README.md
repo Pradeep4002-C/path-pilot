@@ -33,7 +33,7 @@ PathPilot brings career exploration, résumé writing, job applications and inte
 
 ### Private demonstration
 
-Vercel protects the entire deployment. Visitors without a Vercel session are redirected to sign in. A visitor must have access to the preview. PathPilot separately checks its own sessions and eligibility for private workspaces.
+Vercel protects the frontend preview. The API and real-time service enforce their own authorization. Visitors without a Vercel session are redirected to sign in. A visitor must have access to the preview. PathPilot separately checks its own sessions and eligibility for private workspaces.
 
 Once admitted to the preview, visitors of all ages can browse these resources without creating a PathPilot account.
 
@@ -60,7 +60,7 @@ Pradeep Chavan operates PathPilot as a personal, non-commercial academic project
 | Community and calls | Discussions, bookmarks, peer video and live chat subject to account eligibility |
 | Profile and settings | Profile details, theme preferences and optional photo support |
 
-The server checks account eligibility. Supervised enrollment is currently closed. Photo uploads remain unavailable pending permission verification. Screenshots illustrate supported workflows and may show features unavailable on the current deployment.
+PathPilot checks eligibility on the server. Supervised enrollment is closed. The last profile check showed uploads unavailable. The storage test below does not establish that the app can accept profile pictures.
 
 ## AI Writing Assistant
 
@@ -118,14 +118,22 @@ Vercel serves the React application and forwards API traffic. Render runs Expres
 | Service | Root and commands | Last verified behavior |
 | --- | --- | --- |
 | Vercel Hobby | `Frontend` · `npm ci` · `npm run build` · output `dist` | A push of `8556ab6` triggered a successful protected preview. |
-| Render Free, Singapore | `Backend` · `npm ci` · `npm start` | The owner confirmed **On Commit** for `deploy/default-domains`. The last independently verified backend deployment was manual at `59ff898`. No automatic backend build has been observed yet. |
+| Render Free, Singapore | `Backend` · `npm ci` · `npm start` | The operator verified **On Commit** for `deploy/default-domains`. The last backend revision independently observed was `59ff898`. |
 | MongoDB Atlas Free | Restricted network access | Backend readiness includes database connectivity. |
 
-The only change between those revisions is public-page navigation in `Frontend/src/App.jsx`. The backend sources match. The last signed-out check redirected both the homepage and privacy page to Vercel. Backend readiness returned HTTP 200.
+The only difference between the two recorded application revisions is a frontend navigation fix. The backend sources match. Signed-out visits to the homepage and privacy page redirected to Vercel. The last backend readiness check returned HTTP 200.
 
-### Demonstration limits
+### What the private demonstration covers
 
-The protected build previously produced a consented writing suggestion and a PDF using fictional material. The disposable test account and its session were removed. The community page loaded. Two-device calls across independent networks, reconnect behavior and the current avatar upload lifecycle remain unverified. A successful build alone does not verify those features.
+| Area | Evidence and limitations |
+| --- | --- |
+| Résumé and AI | A fictional excerpt produced a hosted suggestion and a recorded quota attempt after consent. The browser exported a one-page PDF. Rules-based assistance did not consume an AI attempt. |
+| Storage | The operator verified the runtime credential binding and folder role, uploaded a synthetic PNG, fetched its delivery URL and deleted the test asset. Cross-folder denial and an end-to-end profile change on the current deployment remain unverified. |
+| Profile privacy | Anyone with an image delivery URL may be able to view it. A replacement updates the profile reference. Superseded images require operator review. |
+| Community and calls | The hosted community page and call setup screen loaded. Local tests covered signaling, ticket replay rejection and session revocation. Calls that lose the signaling connection require a new join. Independent-device media and hosted reconnection remain unverified. |
+| Test data | The disposable account and its session were removed. The four original account identifiers matched the pre-test baseline. |
+
+The local integration suite passed 25 tests with a temporary database and simulated image uploads. These tests do not exercise live Cloudinary permissions.
 
 For a failed rollout, keep preview protection enabled. Restore the last compatible frontend and backend deployments, preserve Atlas data and verify readiness and the protected resource pages again.
 
