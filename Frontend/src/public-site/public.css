@@ -464,9 +464,12 @@ html:has(.pp-site[data-pp-theme="dark"]) { color-scheme: dark; }
 .pp-footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem; }
 .pp-footer-brand { grid-column: 1 / -1; }
 .pp-footer-brand p { max-width: 28rem; margin-top: .65rem; font-size: .93rem; }
-.pp-footer nav h2 { color: var(--pp-text); font-size: .9rem; font-weight: 700; }
-.pp-footer nav a { display: flex; align-items: center; width: fit-content; min-height: 42px; font-size: .93rem; }
-.pp-footer nav a:hover, .pp-footer-meta a:hover { color: var(--pp-accent); text-decoration: underline; text-underline-offset: .2em; }
+.pp-footer-grid h2 { color: var(--pp-text); font-size: .9rem; font-weight: 700; }
+.pp-footer-grid :is(nav, section) a { display: flex; align-items: center; width: fit-content; min-height: 42px; font-size: .93rem; }
+.pp-footer-support { grid-column: 1 / -1; min-width: 0; }
+.pp-footer-support a { color: var(--pp-accent); overflow-wrap: anywhere; user-select: all; }
+.pp-footer-support .pp-button { padding: .5rem .85rem; font-size: .875rem; }
+.pp-footer :is(nav, section, .pp-footer-meta) a:hover { color: var(--pp-accent); text-decoration: underline; text-underline-offset: .2em; }
 .pp-footer-meta, .pp-footer-base { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
 .pp-footer-base { align-items: center; margin-top: 1.75rem; padding-top: .9rem; border-top: 1px solid var(--pp-border); color: var(--pp-muted); font-size: .85rem; }
 .pp-footer-meta a { display: flex; align-items: center; min-height: 42px; }
@@ -555,8 +558,8 @@ html:has(.pp-site[data-pp-theme="dark"]) { color-scheme: dark; }
   .pp-workflow li:not(:last-child)::after { inset: 1.24rem -1.1rem auto 3rem; border-left: none; border-top: 1px solid var(--pp-border); }
   .pp-showcase { grid-template-columns: minmax(12rem, .8fr) minmax(0, 1.4fr); gap: 1.65rem; }
   .pp-why-grid { grid-template-columns: 1fr 1fr; gap: 2rem; }
-  .pp-footer-grid { grid-template-columns: 1.6fr 1fr .8fr; }
-  .pp-footer-brand { grid-column: auto; }
+  .pp-footer-grid { grid-template-columns: 1fr .8fr 1.25fr; }
+  .pp-footer-support { grid-column: auto; }
 }
 @media (min-width: 56rem) {
   .pp-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -565,6 +568,8 @@ html:has(.pp-site[data-pp-theme="dark"]) { color-scheme: dark; }
   .pp-auth-aside { display: flex; align-items: center; height: 100%; }
 }
 @media (min-width: 64rem) {
+  .pp-footer-grid { grid-template-columns: 1.45fr 1fr .8fr 1.25fr; }
+  .pp-footer-brand { grid-column: auto; }
   .pp-nav-links, .pp-desktop-actions { display: flex; align-items: center; gap: .25rem; }
   .pp-menu-trigger, .pp-mobile-nav { display: none; }
   .pp-capability-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

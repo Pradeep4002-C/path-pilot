@@ -1,6 +1,18 @@
+import { Copy } from "lucide-react";
+import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
-import { Brand, Container } from "./Primitives.jsx";
+import { supportEmail } from "./EligibilityControls.jsx";
+import { Brand, Button, Container } from "./Primitives.jsx";
 import { useAuthStore } from "../store/useAuthStore.js";
+
+async function copySupportEmail() {
+  try {
+    await navigator.clipboard.writeText(supportEmail);
+    toast.success("Email copied", { id: "support-email", duration: 2000 });
+  } catch {
+    toast.error("Select the email address and copy it manually.", { id: "support-email" });
+  }
+}
 
 export default function Footer() {
   const authUser = useAuthStore((state) => state.authUser);
@@ -25,6 +37,13 @@ export default function Footer() {
             <Link to="/signup">Create an account</Link>
           </>}
         </nav>
+        <section className="pp-footer-support" aria-labelledby="footer-support-heading">
+          <h2 id="footer-support-heading">Contact &amp; Support</h2>
+          <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
+          <Button variant="secondary" onClick={copySupportEmail}>
+            <Copy size={16} aria-hidden="true" /> Copy email
+          </Button>
+        </section>
       </div>
       <div className="pp-footer-base">
         <span>PathPilot · Placement preparation</span>
